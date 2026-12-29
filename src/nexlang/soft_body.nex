@@ -1,0 +1,57 @@
+// PROPOSED NEXLANG SOURCE — NOT YET COMPILABLE.
+// The Nexlang language/compiler currently lacks the structs, arrays, functions,
+// modules and native ABI support required by this engine. This file records
+// the intended simulation model; it must be updated to final Nexlang syntax.
+
+module drivemaster.crash;
+
+struct Vec3 {
+    x: f64;
+    y: f64;
+    z: f64;
+}
+
+struct StructuralNode {
+    position: Vec3;
+    previous_position: Vec3;
+    velocity: Vec3;
+    inverse_mass: f64;
+    damage: f64;
+    fixed: bool;
+}
+
+struct StructuralBeam {
+    node_a: u32;
+    node_b: u32;
+    rest_length: f64;
+    stiffness: f64;
+    damping: f64;
+    yield_strain: f64;
+    break_strain: f64;
+    health: f64;
+    broken: bool;
+}
+
+struct Contact {
+    point: Vec3;
+    normal: Vec3;
+    relative_velocity: Vec3;
+    impulse: f64;
+    other_vehicle: i64;
+}
+
+struct VehicleState {
+    nodes: Array<StructuralNode>;
+    beams: Array<StructuralBeam>;
+    durability: f64;
+    detached_parts: Array<u32>;
+}
+
+fn beam_strain(a: StructuralNode, b: StructuralNode, beam: StructuralBeam) -> f64 {
+    let current_length = distance(a.position, b.position);
+    return abs(current_length - beam.rest_length) / max(beam.rest_length, 0.0001);
+}
+
+// Production implementation will add fixed-step constraint solving,
+// contact weighting, beam damage accumulation, failure transitions and
+// snapshot output. This is a design scaffold, not an implemented solver.
