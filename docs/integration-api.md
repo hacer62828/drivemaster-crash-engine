@@ -33,7 +33,7 @@ Never retain a caller-owned pointer beyond the documented call. Buffer functions
 
 ## Contact flow
 
-The current Godot signal callback does not expose a narrow-phase contact manifold. It currently estimates the contact point from the midpoint of the two body origins and uses relative velocity as a provisional normal direction. This is telemetry-quality data, not a production contact manifold.
+DriveMaster now registers a PhysicsServer3D force-integration callback for each active vehicle. The callback reads the reported contact count, collider object, world contact point, body-local contact normal, both bodies' contact-point velocities and the contact impulse from PhysicsDirectBodyState3D. It converts the world point and relative velocity into the vehicle-local frame before calling the bridge. The configured max_contacts_reported value bounds the reported manifold size.
 
 The production adapter must replace that approximation with actual contact points/normals from the physics integration state or a dedicated contact collector, convert them into vehicle-local coordinates, estimate or obtain impulse, and deduplicate callbacks by contact identity. The engine consumes contacts during its next fixed simulation step.
 
@@ -51,11 +51,12 @@ submit_contact(
   point_local,
   normal_local,
   relative_velocity_local,
-  simulation_time
+  simulation_time,
+  impulse_estimate
 )
 ```
 
-The GDScript bridge assigns monotonically increasing contact IDs, normalizes usable normals, keeps a bounded 256-contact diagnostic queue, counts queue drops and forwards to the extension only when the class and method are present. It also exposes a diagnostics dictionary for future in-game telemetry/debug UI.
+The GDScript bridge assigns monotonically increasing contact IDs, normalizes usable normals, retains the non-negative contact impulse estimate, keeps a bounded 256-contact diagnostic queue, counts queue drops and forwards all eight values to the extension only when the class and method are present. It also exposes a diagnostics dictionary for future in-game telemetry/debug UI.
 
 The bridge does not fabricate engine state. Until the extension is successfully loaded, the status remains `NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY`.
 
