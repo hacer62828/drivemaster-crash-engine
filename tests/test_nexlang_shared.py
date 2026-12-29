@@ -73,6 +73,70 @@ def main() -> int:
             f"f32 output[{index}] expected {value}, got {f32_output[index]}"
         )
 
+    # Batch solver uses packed arrays of float32 nodes and beams.
+    class Node(ctypes.Structure):
+        _fields_ = [
+            ("x", ctypes.c_float), ("y", ctypes.c_float),
+            ("z", ctypes.c_float), ("inverse_mass", ctypes.c_float),
+        ]
+
+    class Beam(ctypes.Structure):
+        _fields_ = [
+            ("node_a", ctypes.c_uint32), ("node_b", ctypes.c_uint32),
+            ("rest_length", ctypes.c_float), ("stiffness", ctypes.c_float),
+            ("yield_strain", ctypes.c_float), ("break_strain", ctypes.c_float),
+            ("damage_rate", ctypes.c_float), ("damage", ctypes.c_float),
+            ("broken", ctypes.c_uint32),
+        ]
+
+    library.dme_solve_beam_batch.argtypes = [
+        ctypes.POINTER(Node), ctypes.c_int64,
+        ctypes.POINTER(Beam), ctypes.c_int64,
+        ctypes.POINTER(ctypes.c_float),
+    ]
+    library.dme_solve_beam_batch.restype = ctypes.c_int64
+    nodes = (Node * 3)(
+        Node(0.0, 0.0, 0.0, 1.0),
+        Node(3.0, 4.0, 0.0, 1.0),
+        Node(6.0, 4.0, 0.0, 1.0),
+    )
+    beams = (Beam * 2)(
+        Beam(0, 1, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0),
+        Beam(1, 2, 3.0, 0.5, 0.1, 0.4, 1.5, 0.2, 1),
+    )
+    delta_seconds = ctypes.c_float(0.016)
+    processed = library.dme_solve_beam_batch(
+        nodes, len(nodes), beams, len(beams), ctypes.byref(delta_seconds)
+    )
+    assert processed == 2, f"batch solver processed unexpected count: {processed}"
+    assert math.isclose(nodes[0].x, 0.15, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[0].y, 0.2, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[1].x, 2.85, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[1].y, 3.8, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[2].x, 6.0, abs_tol=1e-7)
+    assert math.isclose(beams[0].damage, 0.0036, rel_tol=1e-5, abs_tol=1e-7)
+    assert beams[0].broken == 0
+    assert math.isclose(beams[1].damage, 0.2, abs_tol=1e-7)
+    assert beams[1].broken == 1
+
+    # A bad index is found in the preflight pass before any node is moved.
+    untouched_nodes = (Node * 2)(
+        Node(0.0, 0.0, 0.0, 1.0),
+        Node(3.0, 4.0, 0.0, 1.0),
+    )
+    invalid_beams = (Beam * 2)(
+        Beam(0, 1, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0),
+        Beam(0, 9, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0),
+    )
+    invalid_status = library.dme_solve_beam_batch(
+        untouched_nodes, len(untouched_nodes), invalid_beams,
+        len(invalid_beams), ctypes.byref(delta_seconds)
+    )
+    assert invalid_status == -2, f"invalid node index should return -2, got {invalid_status}"
+    assert untouched_nodes[0].x == 0.0 and untouched_nodes[1].x == 3.0, (
+        "batch validation modified nodes before rejecting invalid beam index"
+    )
+
     # Invalid rest length must return a status without writing a result.
     invalid_source_values = source_values.copy()
     invalid_source_values[6] = 0.0
@@ -86,6 +150,8 @@ def main() -> int:
     print(f"Public DME ABI version: {version} (kernel ABI version {kernel_version})")
     print("Beam solve: strain=0.25 correction=0.5 node_deltas=(0.15,-0.15) damage=0.0036")
     print("Float32 Godot-facing buffer: passed")
+    print("Batched node/beam pass: passed")
+    print("Invalid beam index preflight: passed")
     print("Invalid rest length: rejected without modifying output")
     return 0
 
