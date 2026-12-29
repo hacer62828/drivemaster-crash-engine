@@ -115,7 +115,7 @@ fn beam_is_broken(strain: f64, break_strain: f64, damage: f64) -> bool {
 // next damage, broken flag. This is not yet the full dme_abi.h world ABI.
 // This symbol matches the version function declared by include/dme_abi.h.
 // The Stage 0 ABI lowers its scalar return through the integer return register.
-export fn dme_abi_version() -> i64 {
+export fn dme_kernel_abi_version() -> i64 {
     return 1;
 }
 
