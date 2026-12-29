@@ -2,18 +2,18 @@
 
 ## 1. Simulation ownership
 
-The Nexlang engine owns structural node positions and velocities, beam rest lengths/stiffness/damping/failure state, constraint solving, contact response, damage accumulation, detachable-part state and per-vehicle snapshots.
+The eventual NexLang engine owns structural node positions and velocities, beam rest lengths/stiffness/damping/failure state, constraint solving, contact response, damage accumulation, detachable-part state and per-vehicle snapshots.
 
-Godot owns input, world contact collection, rendering, mesh updates, detached-part visuals, audio and HUD. Godot's rigid-body solver must not independently apply a second impact response to the same chassis while the Nexlang solver is active.
+Godot owns input, world contact collection, rendering, mesh updates, detached-part visuals, audio and HUD. Godot's rigid-body solver must not independently apply a second impact response to the same chassis while the NexLang solver is active.
 
 ## 2. Vehicle structural model
 
-Each vehicle is a graph:
-- **Nodes:** position, previous position, velocity, inverse mass, rest position and damage flags.
-- **Beams:** endpoint indices, rest length, stiffness, damping, yield ratio, break ratio and health.
-- **Panels:** optional surface topology mapping structural nodes to visible body regions.
-- **Parts:** doors, hood, trunk, bumper, mirrors, wheels and suspension assemblies attached to structural anchors.
-- **Material profile:** steel, aluminum, glass, rubber and reinforced members with different response parameters.
+Each vehicle is intended to be a graph:
+- Nodes: position, previous position, velocity, inverse mass, rest position and damage flags.
+- Beams: endpoint indices, rest length, stiffness, damping, yield ratio, break ratio and health.
+- Panels: optional surface topology mapping structural nodes to visible body regions.
+- Parts: doors, hood, trunk, bumper, mirrors, wheels and suspension assemblies attached to structural anchors.
+- Material profile: steel, aluminum, glass, rubber and reinforced members with different response parameters.
 
 The first version should use a modest node count and low-cost solver. Mesh detail must not dictate structural simulation complexity.
 
@@ -21,7 +21,7 @@ The first version should use a modest node count and low-cost solver. Mesh detai
 
 Use a fixed simulation timestep independent of rendering frame rate. A typical starting point is 120 Hz on desktop and a configurable lower rate on mobile, validated by profiling. The host accumulates elapsed time, advances fixed steps up to a bounded catch-up count, then interpolates the latest two snapshots for rendering.
 
-Each substep:
+The intended substep:
 1. apply queued control and contact inputs;
 2. integrate external forces;
 3. solve beam and structural constraints iteratively;
@@ -35,9 +35,11 @@ Use bounded solver iterations, finite-value checks and maximum displacement/velo
 
 ## 4. Beam response
 
-For a beam between nodes A and B, compute current length and direction, compare current length with rest length, calculate extension/compression strain, apply stiffness and damping response, accumulate damage, then transition to broken when the material failure condition is met.
+The first executable NexLang kernel in src/nexlang/beam_solver.nex implements scalar building blocks for vector length, beam strain, stiffness-limited correction, inverse-mass-weighted endpoint movement, damage accumulation and break-threshold evaluation. It uses typed f64 functions and the NexLang sqrt(f64) intrinsic.
 
-The exact solver (position-based dynamics, sequential impulse, or another documented method) must be selected and validated in a standalone test harness. Do not mix incompatible force and position corrections without a clear integration scheme.
+Crash Engine CI compiles and executes this kernel with both the NexLang VM and the native Linux x86-64 backend, checking identical expected boolean results. This is tested kernel math, not a complete simulation loop.
+
+The full solver still needs node/beam collections, safe indexing and memory, iterative constraint solving across a vehicle structure, damping, contact localization, stable fixed-step integration and snapshot publication. The Python reference solver is only an independent test oracle.
 
 ## 5. Impact model
 
@@ -73,4 +75,4 @@ Profiles change simulation cost, not the underlying language or engine ownership
 
 ## 10. Current state
 
-This document specifies the intended design. No solver has been implemented yet. The Nexlang compiler and required language features must exist before the simulation source can be compiled.
+One scalar beam-kernel module is executable and tested in NexLang VM and native Linux x86-64 CI. The complete node/beam/world solver is not yet implemented. The C ABI remains a contract, not a built shared library. There is no GDExtension binary or in-game deformation yet.
