@@ -50,6 +50,7 @@ Godot remains responsible for rendering, input, audio, menus and scene managemen
 - `docs/integration-api.md` — ABI, lifecycle and Godot boundary
 - `docs/solver-spec.md` — solver equations and constraints
 - `docs/vehicle-definition-format.md` — structural vehicle authoring contract
+- `docs/platform-target-matrix.md` — planned native library targets and acceptance gates
 - `docs/roadmap.md` — implementation stages and exit gates
 - `include/dme_abi.h` — versioned native ABI contract
 - `src/nexlang/` — proposed Nexlang simulation source
