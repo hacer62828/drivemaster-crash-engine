@@ -79,6 +79,10 @@ Before game integration, add:
 - multi-beam chassis impact test;
 - performance benchmark for the chosen structural node count.
 
+## Executable conformance oracle
+
+`tests/reference_solver.py` is a deterministic Python test oracle for the first solver contract. It exercises pinned nodes, beam constraint response, localized contact impulse distribution, duplicate-contact rejection, fixed-step repeatability, beam break thresholds, finite-value guards and contact-count limits. It is test-only: DriveMaster does not load it, and it is not the production simulation engine. The Nexlang implementation must match these cases before its output is connected to the game.
+
 ## Implementation status
 
-This is a solver specification. The Nexlang compiler and solver runtime are not implemented yet. The code scaffold in `src/nexlang/soft_body.nex` is design-stage Nexlang source and cannot currently be compiled.
+The production Nexlang solver runtime is not implemented yet. The code scaffold in `src/nexlang/soft_body.nex` is design-stage Nexlang source and cannot currently be compiled. The new oracle makes the expected behavior executable and testable while the Nexlang compiler gains the required systems-language features.
