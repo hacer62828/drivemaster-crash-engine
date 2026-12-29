@@ -58,3 +58,7 @@ DriveMaster currently uses Godot 4.3 and a GDScript vehicle system. Its collisio
 ## Activation policy
 
 Until a verified native library and adapter are available, DriveMaster must continue using its existing damage behavior. The game must never pretend the Nexlang engine is active when it is not loaded. Engine activation should be explicit and report ABI/load errors clearly.
+
+## DriveMaster adapter contract
+
+DriveMaster loads `res://bin/drivemaster_crash_engine.gdextension` when that platform-specific extension is packaged. The extension must register a Godot class named `DriveMasterCrashEngine` exposing `submit_contact(vehicle_id, other_id, point, normal, relative_velocity, simulation_time)`. The current DriveMaster GDScript bridge buffers contacts and forwards them only when this extension class is available. Until then, it plays the existing collision audio and applies no damage. The native extension is not yet built.
