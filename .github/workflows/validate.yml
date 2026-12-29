@@ -11,6 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check out NexLang compiler
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/NexLang
+          ref: main
+          path: tools/NexLang
+      - name: Set up Python for the temporary NexLang bootstrap
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Validate repository structure and Nexlang source status
         run: |
           test -f README.md
@@ -31,3 +41,14 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Compile-check the public ABI header
         run: cc -std=c11 -Wall -Wextra -Werror -pedantic -I include -fsyntax-only tests/abi_smoke.c
+      - name: Compile and execute the NexLang structural beam kernel
+        run: |
+          python tools/NexLang/nexlang check src/nexlang/beam_solver.nex
+          vm_output="$(python tools/NexLang/nexlang run src/nexlang/beam_solver.nex)"
+          printf 'NexLang VM beam-kernel output:\n%s\n' "$vm_output"
+          expected="$(printf 'true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse')"
+          test "$vm_output" = "$expected"
+          python tools/NexLang/nexlang build src/nexlang/beam_solver.nex --target linux-x86_64 -o /tmp/nexlang-beam-kernel
+          native_output="$(/tmp/nexlang-beam-kernel)"
+          printf 'NexLang native beam-kernel output:\n%s\n' "$native_output"
+          test "$native_output" = "$expected"
