@@ -1,64 +1,81 @@
 # DriveMaster Integration API
 
-## Purpose
+## Purpose and status
 
-This document defines the boundary between the Godot 4.3 game and the Nexlang crash engine. It is a target contract, not a claim that a native library currently exists.
+This document defines the boundary between the Godot 4.3 game and the Nexlang crash engine. It is an implementation contract, not a claim that the native engine currently exists.
+
+DriveMaster's previous GDScript damage/deformation implementation has been removed. The game still uses Godot's ordinary rigid-body collision response and crash audio. Its new bridge currently buffers coarse collision telemetry only; it does not deform vehicles or apply damage. There is no native engine binary or GDExtension packaged yet.
+
+## Ownership
+
+- **Nexlang engine:** structural nodes and beams, fixed-step simulation, localized contact response, deformation, damage, beam failure, part detachment and state snapshots.
+- **Godot game:** controls, rigid-body/world integration, rendering, imported asset loading, audio, HUD and game modes.
+- **GDExtension adapter:** data conversion and transport only. It must not contain a second physics or damage solver.
 
 ## Native library boundary
 
-The intended engine artifact is a platform-specific shared library exporting a small, versioned C ABI. The Nexlang compiler must eventually support exporting stable C-callable symbols and producing shared libraries for supported targets.
+The intended engine artifact is a platform-specific shared library exporting the versioned C ABI in `include/dme_abi.h`. Nexlang must eventually emit stable C-callable symbols and shared libraries for each supported target. Internal Nexlang object layouts must never cross the ABI.
 
-A thin Godot GDExtension adapter will load the library and expose a Godot-friendly API. The adapter transports data only; all structural simulation and damage decisions remain in Nexlang.
+The ABI uses fixed-width integers, float32 interchange values, explicit struct-size/version fields where applicable, opaque world handles, caller-owned input/output buffers and explicit capacities. Vehicle definition arrays are borrowed only for the duration of the create call; the engine copies the data it needs.
 
-## Required operations
+## Required simulation lifecycle
 
-Conceptual API (names are provisional):
+1. Query `dme_abi_version()` and reject incompatible ABI versions.
+2. Create a world with a fixed step, solver iteration count, catch-up limit, contact capacity and gravity.
+3. Create each vehicle from a validated structural definition.
+4. Submit contact records using monotonically assigned contact IDs.
+5. Advance the world in fixed-size steps, bounded by the configured catch-up limit.
+6. Read node and part snapshots into caller-owned buffers.
+7. Drain events such as yielded/broken beams and detached parts.
+8. Destroy vehicle and world handles deterministically.
 
-- `dme_abi_version()` — return ABI version.
-- `dme_create_world(config)` — create a simulation world.
-- `dme_destroy_world(world)` — release a world.
-- `dme_create_vehicle(world, vehicle_desc)` — create a structural vehicle.
-- `dme_destroy_vehicle(world, vehicle_id)` — remove a vehicle.
-- `dme_submit_contact(world, contact)` — submit a contact event.
-- `dme_set_controls(world, vehicle_id, controls)` — submit control inputs.
-- `dme_step(world, fixed_dt)` — advance one fixed simulation step.
-- `dme_read_vehicle_state(world, vehicle_id, output_buffer)` — read node and part state.
-- `dme_read_events(world, output_buffer)` — read beam-break, part-detach and damage events.
-
-All structs must include explicit ABI version/size fields where appropriate. Use fixed-width integer and floating-point types. Do not pass language-managed strings or dynamic arrays across the ABI; use caller-owned buffers and explicit lengths.
+Never retain a caller-owned pointer beyond the documented call. Buffer functions must report the required/written count and return `DME_STATUS_CAPACITY_TOO_SMALL` instead of writing beyond capacity.
 
 ## Contact flow
 
-1. Godot detects broad-phase and narrow-phase contacts.
-2. The adapter converts contact data into the engine's versioned contact structure.
-3. The engine consumes contacts during its next fixed simulation step.
-4. The engine advances structural state and emits events.
-5. The adapter copies snapshots into Godot-owned arrays.
-6. DriveMaster updates body meshes, detached part nodes, wheel/suspension visuals, audio and HUD.
+The current Godot signal callback does not expose a narrow-phase contact manifold. It currently estimates the contact point from the midpoint of the two body origins and uses relative velocity as a provisional normal direction. This is telemetry-quality data, not a production contact manifold.
 
-The integration must avoid applying the same impact twice through both Godot rigid-body impulses and the Nexlang solver.
+The production adapter must replace that approximation with actual contact points/normals from the physics integration state or a dedicated contact collector, convert them into vehicle-local coordinates, estimate or obtain impulse, and deduplicate callbacks by contact identity. The engine consumes contacts during its next fixed simulation step.
 
-## Threading and memory
-
-- Begin with a single-threaded engine API.
-- Each world is owned by one simulation thread.
-- Calls must not race with `dme_step`.
-- The caller owns all input/output buffers unless a function explicitly says otherwise.
-- No pointer may outlive its documented lifetime.
-- Never expose internal Nexlang object layouts through the ABI.
-
-## Target packaging
-
-Build separate native artifacts for each supported OS/CPU/ABI. Android needs an Android-compatible ARM64 shared library and a Godot Android export that includes the corresponding adapter/library. Desktop builds need their own target artifacts. A Windows library cannot be reused as a Linux or Android library.
-
-## Current DriveMaster compatibility
-
-DriveMaster currently uses Godot 4.3 and a GDScript vehicle system. Its collision callback and damage routine are in `scripts/main.gd`; vehicle setup also creates structural sample nodes and crumple zones. Those systems are migration points, but the old damage routine must not run in parallel with the Nexlang solver once the engine becomes active.
-
-## Activation policy
-
-Until a verified native library and adapter are available, DriveMaster must continue using its existing damage behavior. The game must never pretend the Nexlang engine is active when it is not loaded. Engine activation should be explicit and report ABI/load errors clearly.
+Do not apply the same chassis impact twice through independent Godot and Nexlang solvers. When Nexlang simulation becomes authoritative, define a controlled handoff for rigid-body motion and disable the corresponding duplicate impact response.
 
 ## DriveMaster adapter contract
 
-DriveMaster loads `res://bin/drivemaster_crash_engine.gdextension` when that platform-specific extension is packaged. The extension must register a Godot class named `DriveMasterCrashEngine` exposing `submit_contact(vehicle_id, other_id, point, normal, relative_velocity, simulation_time)`. The current DriveMaster GDScript bridge buffers contacts and forwards them only when this extension class is available. Until then, it plays the existing collision audio and applies no damage. The native extension is not yet built.
+DriveMaster looks for `res://bin/drivemaster_crash_engine.gdextension`. The extension must register `DriveMasterCrashEngine` and expose:
+
+```text
+submit_contact(
+  contact_id,
+  vehicle_id,
+  other_id,
+  point_local,
+  normal_local,
+  relative_velocity_local,
+  simulation_time
+)
+```
+
+The GDScript bridge assigns monotonically increasing contact IDs, normalizes usable normals, keeps a bounded 256-contact diagnostic queue, counts queue drops and forwards to the extension only when the class and method are present. It also exposes a diagnostics dictionary for future in-game telemetry/debug UI.
+
+The bridge does not fabricate engine state. Until the extension is successfully loaded, the status remains `NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY`.
+
+## Threading and memory
+
+Start single-threaded. One simulation thread owns a world; calls must not race with `dme_step`. The caller owns all buffers. No engine pointer may outlive its documented lifetime. Threading can be introduced only after deterministic ownership and snapshot synchronization are tested.
+
+## Target packaging
+
+Build separate native artifacts for every supported OS/CPU/ABI. Initial targets should be selected deliberately (for example Windows x86_64, Linux x86_64 and Android arm64-v8a) and marked supported only after CI builds and executes a smoke test for each. Godot Android export must include the Android-compatible extension/library. Desktop artifacts are not interchangeable with Android libraries.
+
+## Verification gates
+
+The game/engine integration is not complete until:
+- ABI version and struct-size checks pass.
+- A vehicle definition can be created and removed safely.
+- Contact IDs are deduplicated.
+- A fixed-step advances and produces finite snapshots.
+- Snapshot buffers report capacities correctly.
+- A deterministic fixture produces the expected invariants.
+- Imported vehicle node-to-mesh mappings are validated.
+- At least one real Godot collision visibly deforms the correct vehicle region.
+- The previous damage system is confirmed absent and no duplicate solver is active.
