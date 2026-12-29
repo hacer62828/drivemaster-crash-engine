@@ -4,46 +4,54 @@
 
 - [x] Establish separate crash-engine repository.
 - [x] Document solver architecture and game integration boundary.
-- [x] Define NexLang ownership and ABI requirements.
-- [x] Define a versioned C ABI with vehicle definitions, snapshots, events and error codes.
-- [x] Define structural vehicle authoring data and validation rules.
-- [x] Add solver-invariant fixtures and ABI header smoke checks.
+- [x] Define NexLang ownership and production ABI requirements.
+- [x] Define versioned production C ABI contract in dme_abi.h.
+- [x] Define separate experimental packed-buffer kernel ABI in dme_kernel_abi.h.
+- [x] Add ABI layout assertions for both headers.
 - [x] Remove the previous DriveMaster GDScript damage/deformation path.
-- [x] Add the bounded Godot collision telemetry bridge and headless contract test.
-- [x] Replace approximate body-origin contact estimates with real contact-manifold data.
-- [x] Add an executable NexLang beam kernel using typed f64 functions and sqrt.
-- [x] Compile/run the kernel in NexLang VM and native Linux x86-64 CI with matching expected output.
+- [x] Add bounded Godot collision telemetry bridge and headless contract test.
+- [x] Read real contact-manifold data (point, normal, relative contact velocity and impulse).
+- [x] Add executable NexLang beam math functions.
+- [x] Build and load a native ELF shared library using NexLang's own backend.
+- [x] Test exported functions through C-compatible caller-owned buffers.
+- [x] Add float32 and f64 single-beam kernels.
+- [x] Add preflight-validated batched iterative beam constraints and per-step damage.
+- [x] Add localized contact impulse distribution.
+- [x] Add a one-step world function with contact, gravity/velocity integration and beam solving.
+- [x] Compile/run kernel tests in NexLang VM and native Linux x86-64 CI.
 - [ ] Finalize target OS/CPU support matrix.
 
 ## Phase 1 — NexLang language/compiler prerequisites
 
 - [x] Implement scalar typed functions, parameters, calls, recursion and return checking in Stage 0.
-- [x] Implement f64 arithmetic/comparisons and sqrt in Stage 0 VM and Linux x86-64 backend.
-- [ ] Implement strings/byte buffers, structs, arrays/slices and field/index access in NexLang.
+- [x] Implement i64/f64 arithmetic, comparisons, sqrt and native f64 formatting.
+- [x] Implement lexical scopes, shadowing, short-circuit boolean operators, break and continue.
+- [x] Implement unsafe pointer-buffer access for 64/32-bit integers, f32/f64 and pointers.
+- [x] Emit Linux x86-64 executables and limited ELF shared libraries with exported functions.
+- [ ] Implement native strings/byte buffers, structs, arrays/slices and field/index access in NexLang.
 - [ ] Define and implement ownership/borrowing and complete memory semantics.
 - [ ] Implement module loading, imports, visibility and diagnostics.
-- [ ] Implement lexer, parser, source spans and semantic analysis in NexLang source.
-- [ ] Implement symbol resolution and full static type checking.
-- [ ] Define and verify versioned NexIR with basic blocks and typed operations.
-- [ ] Implement NexLang bytecode format and VM in NexLang.
-- [ ] Implement NexLang-owned native machine-code generation and object/executable writers in NexLang.
-- [ ] Implement C ABI layout, calling conventions and shared-library output.
+- [ ] Implement typed NexIR, verifier and optimizer in NexLang.
+- [ ] Implement lexer, parser, semantic analysis, VM, native code generation and artifact writers in NexLang source.
+- [ ] Implement complete C ABI layouts/calling conventions, relocatable objects and general linking.
 - [ ] Add compiler, VM, ABI and cross-target conformance tests.
 - [ ] Bootstrap the first compiler, compile it with itself, and verify reproducible self-hosting.
 - [ ] Move normal builds off the temporary Python Stage 0 seed.
 
 ## Phase 2 — standalone crash solver
 
-- [x] Implement and execute scalar beam-math kernels for length, strain, correction, endpoint movement, damage and break thresholds.
-- [ ] Turn the design-stage node/beam/contact source into compilable NexLang modules.
-- [ ] Implement node and beam arrays with bounds-safe access.
-- [ ] Implement world accumulator, bounded fixed-step catch-up and snapshots.
-- [ ] Implement stable node integration and beam constraints.
-- [ ] Validate damping and energy behavior under repeated impacts.
-- [ ] Implement contact ingestion, local-coordinate conversion and deduplication.
-- [ ] Implement localized contact response with finite-value and load limits.
-- [ ] Implement beam yielding, failure and event generation.
-- [ ] Run every fixture in tests/solver_contract.json against the executable solver.
+- [x] Implement and execute scalar beam-math kernels.
+- [x] Implement packed node/beam buffers and bounds/reference preflight.
+- [x] Implement bounded iterative beam constraints.
+- [x] Implement per-beam peak strain, damage accumulation and break marking.
+- [x] Implement localized contact impulse distribution.
+- [x] Implement a one-call world step with gravity and solver pass.
+- [ ] Implement fixed-step accumulator and bounded catch-up scheduling.
+- [ ] Implement finite/NaN/Inf checks and pathological-load limits.
+- [ ] Implement velocity damping and constraint velocity correction.
+- [ ] Implement contact-ID deduplication across frames/vehicles.
+- [ ] Implement snapshots and beam/contact event buffers.
+- [ ] Run every fixture in tests/solver_contract.json against the native solver.
 - [ ] Add deterministic replay, high-load and long-duration stress tests.
 
 ## Phase 3 — vehicle systems
@@ -57,8 +65,8 @@
 
 ## Phase 4 — DriveMaster native integration
 
-- [ ] Build NexLang engine libraries for each supported OS/CPU/ABI.
-- [ ] Implement a thin Godot GDExtension adapter for the versioned ABI.
+- [ ] Implement the production ABI in a native library.
+- [ ] Implement a thin Godot GDExtension adapter.
 - [ ] Register each car's structural definition with the engine.
 - [ ] Advance the engine on a fixed simulation clock.
 - [ ] Apply engine snapshots to meshes and detached parts.
@@ -76,4 +84,4 @@
 
 ## Exit criteria
 
-A phase is complete only when code exists, relevant tests pass and behavior is verified in the target runtime. Design documents, ABI declarations and pseudocode do not count as a working physics engine. Phase 0 now includes a tested executable beam kernel, but the complete solver and Godot integration are not complete.
+A phase is complete only when code exists, relevant tests pass and behavior is verified in the target runtime. Design documents, ABI declarations and pseudocode do not count as a working physics engine. Phase 0 now includes a tested experimental shared-library solver with a one-step world function, but the complete production ABI, vehicle solver and Godot integration are not complete.
