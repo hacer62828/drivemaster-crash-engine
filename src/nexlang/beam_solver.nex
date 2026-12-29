@@ -241,14 +241,14 @@ unsafe export fn dme_solve_beam_batch(
     // leave the caller with a partially advanced vehicle.
     var validation_index = 0;
     while (validation_index < beam_count) {
-        let beam_pointer = beams + validation_index * 36;
-        let node_a_index = load_u32(beam_pointer);
-        let node_b_index = load_u32(beam_pointer + 4);
-        let rest_length = load_f32(beam_pointer + 8);
-        if (node_a_index >= node_count || node_b_index >= node_count) {
+        let validation_beam_pointer = beams + validation_index * 36;
+        let validation_node_a = load_u32(validation_beam_pointer);
+        let validation_node_b = load_u32(validation_beam_pointer + 4);
+        let validation_rest_length = load_f32(validation_beam_pointer + 8);
+        if (validation_node_a >= node_count || validation_node_b >= node_count) {
             return -2;
         }
-        if (rest_length <= 0.000001) {
+        if (validation_rest_length <= 0.000001) {
             return -3;
         }
         validation_index = validation_index + 1;
