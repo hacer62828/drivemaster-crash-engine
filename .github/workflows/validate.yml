@@ -34,7 +34,7 @@ jobs:
           test -f tests/solver_contract.json
           test -f tests/abi_smoke.c
           grep -q "NOT CURRENTLY COMPILABLE" src/nexlang/soft_body.nex
-          grep -q "not currently producing deformation" README.md
+          grep -q "live DriveMaster deformation" README.md
       - name: Validate JSON solver contract fixtures
         run: python3 -m json.tool tests/solver_contract.json > /dev/null
       - name: Run deterministic solver reference conformance tests
