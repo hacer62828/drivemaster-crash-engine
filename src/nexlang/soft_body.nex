@@ -4,6 +4,7 @@
 // Compile only after the Nexlang compiler implements the 0.2 systems requirements.
 
 module drivemaster.crash;
+import nex.math;
 
 const EPSILON: f64 = 0.000001;
 const MAX_CONTACTS_PER_STEP: u32 = 128;
