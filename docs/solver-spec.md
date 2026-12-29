@@ -9,7 +9,7 @@ This document defines the first implementable solver milestone. The engine is a 
 A vehicle owns:
 - structural nodes with position, previous position, velocity, inverse mass and fixed flag;
 - beams connecting node pairs, with rest length, stiffness, damping, yield strain, failure strain and damage accumulation;
-- contact events with world-space point, normal, relative velocity and impulse estimate;
+- contact events with vehicle-local point, response normal, relative velocity and impulse estimate;
 - part anchors and attachment constraints;
 - a versioned state snapshot.
 
@@ -51,13 +51,14 @@ Do not use one global health/durability scalar as the deformation model. Structu
 ## Contact distribution
 
 For each contact:
-- transform the contact point and normal into vehicle-local coordinates;
+- convert the contact point and relative velocity into vehicle-local coordinates before submission;
+- orient the normal in the direction of the impulse applied to the vehicle (against approach relative velocity);
 - find nearby structural nodes using precomputed spatial buckets;
 - distribute the contact impulse by distance weights and inverse mass;
 - avoid applying duplicate contact IDs twice in one simulation step;
 - clamp pathological input values and reject NaN/Infinity.
 
-The engine must receive collision contacts from DriveMaster's world collision system. The engine then owns the vehicle structural response. A later native adapter may also take over chassis contact response if the architecture is upgraded to a fully custom broad/narrow phase.
+Define relative velocity as vehicle contact-point velocity minus collider contact-point velocity. The submitted normal must point in the response direction for the receiving vehicle; the scalar impulse estimate is non-negative. The engine must receive collision contacts from DriveMaster's world collision system. The engine then owns the vehicle structural response. A later native adapter may also take over chassis contact response if the architecture is upgraded to a fully custom broad/narrow phase.
 
 ## Mesh mapping
 
