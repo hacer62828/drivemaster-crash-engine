@@ -15,49 +15,46 @@ Each vehicle is intended to be a graph:
 - Parts: doors, hood, trunk, bumper, mirrors, wheels and suspension assemblies attached to structural anchors.
 - Material profile: steel, aluminum, glass, rubber and reinforced members with different response parameters.
 
-The first version should use a modest node count and low-cost solver. Mesh detail must not dictate structural simulation complexity.
+The current experimental kernel uses packed caller-owned arrays to avoid waiting for first-class NexLang aggregate types. Its node record has xyz position and inverse mass (four f32 values, 16 bytes). Velocity is a separate xyz f32 array (12 bytes per node). Its beam record is 40 bytes and stores endpoint indices, rest/stiffness/yield/break/damage values, broken state and peak strain.
 
-## 3. Fixed-step solver
+## 3. Fixed-step solver boundary
 
-Use a fixed simulation timestep independent of rendering frame rate. A typical starting point is 120 Hz on desktop and a configurable lower rate on mobile, validated by profiling. The host accumulates elapsed time, advances fixed steps up to a bounded catch-up count, then interpolates the latest two snapshots for rendering.
+The current dme_step_world entry point executes one host-supplied step. The host supplies delta_seconds and a bounded beam iteration count. It rejects dt values outside (0, 0.1] and iteration counts outside 1..16. Contact count is bounded at 256 for each call.
 
-The intended substep:
-1. apply queued control and contact inputs;
-2. integrate external forces;
-3. solve beam and structural constraints iteratively;
-4. apply collision/contact constraints;
-5. evaluate beam strain and damage;
-6. break beams or detach parts when thresholds are crossed;
-7. update suspension/wheel state;
-8. publish a state snapshot.
+This is not yet a full accumulator. A future host/world wrapper must accumulate frame time, advance a fixed simulation delta up to a bounded catch-up count, and expose snapshots for render interpolation. The game must use the same authoritative step clock once the GDExtension is connected.
 
-Use bounded solver iterations, finite-value checks and maximum displacement/velocity safeguards.
+## 4. Current world-step order
 
-## 4. Beam response
+The tested one-step function performs:
 
-The first executable NexLang kernel in src/nexlang/beam_solver.nex implements scalar building blocks for vector length, beam strain, stiffness-limited correction, inverse-mass-weighted endpoint movement, damage accumulation and break-threshold evaluation. It uses typed f64 functions and the NexLang sqrt(f64) intrinsic.
+1. Validate world counts, timestep, iteration count and every contact record.
+2. Validate every beam node index and rest length before mutating state.
+3. Apply each contact impulse to nearby dynamic nodes using a normalized distance falloff and inverse-mass weighting. Separating contacts are ignored.
+4. Integrate gravity into velocity, then velocity into node position (semi-implicit Euler).
+5. Run the bounded iterative beam constraint pass.
+6. Accumulate damage once per beam step using its peak strain across iterations and mark broken beams.
 
-Crash Engine CI compiles and executes this kernel with both the NexLang VM and the native Linux x86-64 backend, checking identical expected boolean results. This is tested kernel math, not a complete simulation loop.
+The beam pass skips broken beams, computes the maximum observed per-step strain, applies stiffness/inverse-mass corrections, then updates damage after all iterations. Invalid beam indices are rejected during preflight so the tested failure path does not partially move nodes.
 
-The full solver still needs node/beam collections, safe indexing and memory, iterative constraint solving across a vehicle structure, damping, contact localization, stable fixed-step integration and snapshot publication. The Python reference solver is only an independent test oracle.
+The kernel does not yet apply velocity damping/correction after position constraints, detect non-finite values, deduplicate contact IDs, or guarantee stability under multiple connected beams and high-speed loads. Those remain required solver work, not assumed behavior.
 
-## 5. Impact model
+## 5. Contact model
 
-An impact event contains vehicle ID, contact point in world coordinates, contact normal, relative velocity, impulse or estimated impact energy, other body ID/static-world marker and contact category.
+A contact record contains point xyz, response normal xyz, relative contact velocity xyz, impulse magnitude and influence radius (11 float32 values, 44 bytes). Nodes are selected by distance to the contact point. The normal is normalized and the impulse is divided among affected dynamic nodes using squared linear distance falloff and inverse mass. A contact is ignored when its relative velocity is separating along the response normal.
 
-Convert contact data to vehicle-local coordinates. Distribute response across nearby structural nodes using spatial weights and beam connectivity. Damage must be localized: a front-left impact should not uniformly shrink the entire vehicle.
+DriveMaster already collects contact points, normals, relative contact-point velocities and impulse estimates from Godot's physics integration callback. Its GDScript bridge buffers these records but does not yet serialize them into the kernel ABI or call the shared library.
 
-Impact response should account for relative motion and effective mass, not just vehicle speed. Repeated callbacks must be deduplicated by contact identity and simulation step.
+The current kernel accepts a contact buffer per world-step; contact IDs, body IDs and simulation time are still part of the future production ABI and need deduplication/ownership rules.
 
 ## 6. Damage and detachment
 
-Track separate states for structural deformation, beam failure, panel deformation, part attachment, suspension/wheel condition and later drivetrain/engine damage.
+The current kernel accumulates per-beam damage above yield strain and marks a beam broken at break strain or full damage. A broken beam is skipped in later constraint passes.
 
-A part detaches when its attachment constraints fail or damage threshold is exceeded. Detached parts become independent game objects driven by a documented rigid-body handoff. The handoff must preserve a reasonable portion of motion and avoid duplicate impulses.
+It does not yet model panels, part anchors, part detachment, suspension, tires, drivetrain or glass. These systems need explicit structural data and event generation before DriveMaster can render them.
 
 ## 7. Rendering
 
-The engine publishes node positions and part states. DriveMaster maps structural nodes to mesh vertices or deformation handles. Use GPU-friendly buffers or batched mesh updates; do not rebuild every mesh resource from scratch every frame.
+The current kernel mutates caller-owned node buffers in place; there is no public snapshot or mesh-mapping API. A future production interface will publish node positions and part states. DriveMaster will map structural nodes to mesh vertices or deformation handles, using GPU-friendly buffers or batched mesh updates.
 
 For imported GLB vehicles, author a per-vehicle mapping from engine node IDs to body mesh regions and part anchors. For procedural vehicles, generate the mapping alongside the geometry.
 
@@ -75,4 +72,4 @@ Profiles change simulation cost, not the underlying language or engine ownership
 
 ## 10. Current state
 
-One scalar beam-kernel module is executable and tested in NexLang VM and native Linux x86-64 CI. The complete node/beam/world solver is not yet implemented. The C ABI remains a contract, not a built shared library. There is no GDExtension binary or in-game deformation yet.
+A tested Linux x86-64 NexLang ELF shared library now includes beam math, f64/f32 buffer kernels, batched iterative beam constraints, localized contact impulse application and one-step world integration. The experimental ABI is in include/dme_kernel_abi.h and is explicitly separate from the intended production ABI include/dme_abi.h. There is still no full world/vehicle lifecycle, snapshots/events, GDExtension binary or in-game deformation.
