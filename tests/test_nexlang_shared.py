@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Load and exercise the NexLang-owned beam solver shared library."""
+from __future__ import annotations
+
+import ctypes
+import math
+import pathlib
+import sys
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test_nexlang_shared.py /path/to/libdme_nexlang.so")
+
+    library_path = pathlib.Path(sys.argv[1]).resolve()
+    library = ctypes.CDLL(str(library_path))
+
+    library.dme_kernel_version.argtypes = []
+    library.dme_kernel_version.restype = ctypes.c_int64
+    version = library.dme_kernel_version()
+    assert version == 1, f"unexpected kernel ABI version: {version}"
+
+    library.dme_beam_solve.argtypes = [
+        ctypes.POINTER(ctypes.c_double),
+        ctypes.POINTER(ctypes.c_double),
+    ]
+    library.dme_beam_solve.restype = ctypes.c_int64
+
+    # A and B positions, rest length, stiffness, inverse masses,
+    # yield strain, damage rate, dt, existing damage, break strain.
+    source_values = [
+        0.0, 0.0, 0.0,
+        3.0, 4.0, 0.0,
+        4.0, 0.5, 1.0, 1.0,
+        0.1, 1.5, 0.016, 0.0, 0.35,
+    ]
+    source = (ctypes.c_double * len(source_values))(*source_values)
+    output = (ctypes.c_double * 6)(*([-1.0] * 6))
+
+    status = library.dme_beam_solve(source, output)
+    assert status == 0, f"beam solve failed: {status}"
+
+    expected = [0.25, 0.5, 0.15, -0.15, 0.0036, 0.0]
+    for index, value in enumerate(expected):
+        assert math.isclose(output[index], value, rel_tol=1e-11, abs_tol=1e-12), (
+            f"output[{index}] expected {value}, got {output[index]}"
+        )
+
+    # Invalid rest length must return a status without writing a result.
+    invalid_source_values = source_values.copy()
+    invalid_source_values[6] = 0.0
+    invalid_source = (ctypes.c_double * len(invalid_source_values))(*invalid_source_values)
+    invalid_output = (ctypes.c_double * 6)(*([-9.0] * 6))
+    invalid_status = library.dme_beam_solve(invalid_source, invalid_output)
+    assert invalid_status == 1, f"invalid input should return status 1, got {invalid_status}"
+    assert list(invalid_output) == [-9.0] * 6, "invalid input partially modified output buffer"
+
+    print("NexLang shared library: loaded")
+    print(f"Kernel ABI version: {version}")
+    print("Beam solve: strain=0.25 correction=0.5 node_deltas=(0.15,-0.15) damage=0.0036")
+    print("Invalid rest length: rejected without modifying output")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
