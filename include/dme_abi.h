@@ -99,6 +99,11 @@ typedef struct dme_vehicle_definition {
     const dme_part_definition *parts;
 } dme_vehicle_definition;
 
+/* Contact frame: point, normal and relative velocity are vehicle-local.
+ * relative_velocity_local = vehicle contact velocity minus other-body contact velocity.
+ * normal_local points in the direction of the impulse applied to this vehicle.
+ * impulse_estimate is a non-negative impulse magnitude in N*s.
+ */
 typedef struct dme_contact {
     uint32_t struct_size;
     uint32_t abi_version;
