@@ -1,0 +1,113 @@
+// First executable NexLang structural-beam kernel.
+// Uses f64 math and NexLang functions. Vehicle storage, arrays, structs,
+// fixed-step world state and the exported native ABI are separate next layers.
+
+fn abs_f64(value: f64) -> f64 {
+    if (value < 0.0) {
+        return -value;
+    }
+    return value;
+}
+
+fn clamp_f64(value: f64, low: f64, high: f64) -> f64 {
+    if (value < low) {
+        return low;
+    }
+    if (value > high) {
+        return high;
+    }
+    return value;
+}
+
+fn vec3_length(x: f64, y: f64, z: f64) -> f64 {
+    return sqrt(x * x + y * y + z * z);
+}
+
+fn beam_strain(
+    ax: f64, ay: f64, az: f64,
+    bx: f64, by: f64, bz: f64,
+    rest_length: f64
+) -> f64 {
+    if (rest_length <= 0.000001) {
+        return 0.0;
+    }
+    let distance = vec3_length(bx - ax, by - ay, bz - az);
+    return abs_f64(distance - rest_length) / rest_length;
+}
+
+fn beam_correction(length: f64, rest_length: f64, stiffness: f64) -> f64 {
+    return (length - rest_length) * clamp_f64(stiffness, 0.0, 1.0);
+}
+
+// Positive correction moves node A toward node B along the beam axis.
+fn beam_node_a_delta(
+    delta_axis: f64,
+    length: f64,
+    rest_length: f64,
+    stiffness: f64,
+    inverse_mass_a: f64,
+    inverse_mass_b: f64
+) -> f64 {
+    let total_inverse_mass = inverse_mass_a + inverse_mass_b;
+    if (length <= 0.000001 || total_inverse_mass <= 0.000001) {
+        return 0.0;
+    }
+    return (delta_axis / length) *
+        beam_correction(length, rest_length, stiffness) *
+        (inverse_mass_a / total_inverse_mass);
+}
+
+// Negative correction moves node B away from node A along the beam axis.
+fn beam_node_b_delta(
+    delta_axis: f64,
+    length: f64,
+    rest_length: f64,
+    stiffness: f64,
+    inverse_mass_a: f64,
+    inverse_mass_b: f64
+) -> f64 {
+    let total_inverse_mass = inverse_mass_a + inverse_mass_b;
+    if (length <= 0.000001 || total_inverse_mass <= 0.000001) {
+        return 0.0;
+    }
+    return -(delta_axis / length) *
+        beam_correction(length, rest_length, stiffness) *
+        (inverse_mass_b / total_inverse_mass);
+}
+
+fn beam_damage(
+    current_damage: f64,
+    strain: f64,
+    yield_strain: f64,
+    damage_rate: f64,
+    delta_seconds: f64
+) -> f64 {
+    if (strain <= yield_strain) {
+        return clamp_f64(current_damage, 0.0, 1.0);
+    }
+    return clamp_f64(
+        current_damage + (strain - yield_strain) * damage_rate * delta_seconds,
+        0.0,
+        1.0
+    );
+}
+
+fn beam_is_broken(strain: f64, break_strain: f64, damage: f64) -> bool {
+    return strain >= break_strain || damage >= 1.0;
+}
+
+// Deterministic executable regression vector for the kernel.
+let length = vec3_length(3.0, 4.0, 0.0);
+let strain = beam_strain(0.0, 0.0, 0.0, 3.0, 4.0, 0.0, 4.0);
+let correction = beam_correction(length, 4.0, 0.5);
+let move_a_x = beam_node_a_delta(3.0, length, 4.0, 0.5, 1.0, 1.0);
+let move_b_x = beam_node_b_delta(3.0, length, 4.0, 0.5, 1.0, 1.0);
+let damage = beam_damage(0.0, strain, 0.1, 1.5, 0.016);
+
+print(length > 4.999);
+print(strain > 0.249);
+print(correction > 0.499);
+print(move_a_x > 0.149);
+print(move_b_x < -0.149);
+print(damage > 0.0035);
+print(beam_is_broken(strain, 0.35, damage));
