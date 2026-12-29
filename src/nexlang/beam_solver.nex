@@ -113,6 +113,12 @@ fn beam_is_broken(strain: f64, break_strain: f64, damage: f64) -> bool {
 // damage rate, delta seconds, current damage, break strain.
 // Output is six f64 values: strain, correction, A-x delta, B-x delta,
 // next damage, broken flag. This is not yet the full dme_abi.h world ABI.
+// This symbol matches the version function declared by include/dme_abi.h.
+// The Stage 0 ABI lowers its scalar return through the integer return register.
+export fn dme_abi_version() -> i64 {
+    return 1;
+}
+
 unsafe export fn dme_kernel_version() -> i64 {
     return 1;
 }
@@ -158,6 +164,54 @@ unsafe export fn dme_beam_solve(input: ptr, output: ptr) -> i64 {
         store_f64(output + 40, 1.0);
     } else {
         store_f64(output + 40, 0.0);
+    }
+    return 0;
+}
+
+// Same beam kernel using the float32 buffers used by the public game ABI.
+// Inputs and outputs are caller-owned, tightly packed arrays. The kernel
+// widens input f32 values to f64 for calculations and narrows outputs back.
+unsafe export fn dme_beam_solve_f32(input: ptr, output: ptr) -> i64 {
+    let ax = load_f32(input);
+    let ay = load_f32(input + 4);
+    let az = load_f32(input + 8);
+    let bx = load_f32(input + 12);
+    let by = load_f32(input + 16);
+    let bz = load_f32(input + 20);
+    let rest = load_f32(input + 24);
+    let stiffness = load_f32(input + 28);
+    let inverse_mass_a = load_f32(input + 32);
+    let inverse_mass_b = load_f32(input + 36);
+    let yield_strain = load_f32(input + 40);
+    let damage_rate = load_f32(input + 44);
+    let delta_seconds = load_f32(input + 48);
+    let current_damage = load_f32(input + 52);
+    let break_strain = load_f32(input + 56);
+
+    if (rest <= 0.000001) {
+        return 1;
+    }
+
+    let delta_x = bx - ax;
+    let delta_y = by - ay;
+    let delta_z = bz - az;
+    let length = vec3_length(delta_x, delta_y, delta_z);
+    let strain = beam_strain(ax, ay, az, bx, by, bz, rest);
+    let correction = beam_correction(length, rest, stiffness);
+    let move_a = beam_node_a_delta(delta_x, length, rest, stiffness, inverse_mass_a, inverse_mass_b);
+    let move_b = beam_node_b_delta(delta_x, length, rest, stiffness, inverse_mass_a, inverse_mass_b);
+    let damage = beam_damage(current_damage, strain, yield_strain, damage_rate, delta_seconds);
+    let broken = beam_is_broken(strain, break_strain, damage);
+
+    store_f32(output, strain);
+    store_f32(output + 4, correction);
+    store_f32(output + 8, move_a);
+    store_f32(output + 12, move_b);
+    store_f32(output + 16, damage);
+    if (broken) {
+        store_f32(output + 20, 1.0);
+    } else {
+        store_f32(output + 20, 0.0);
     }
     return 0;
 }
