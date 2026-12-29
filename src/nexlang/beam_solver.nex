@@ -341,6 +341,100 @@ unsafe export fn dme_solve_beam_batch(
     return beam_count;
 }
 
+// Apply one localized contact impulse to a vehicle's node velocity arrays.
+// Positions and velocities are packed Vec3<f32> arrays (12 bytes per node);
+// inverse masses are f32 values (4 bytes per node). Contact record (44 bytes):
+// point xyz, impulse direction normal xyz, relative velocity xyz,
+// impulse magnitude, influence radius. The normal points in the direction
+// the vehicle should be accelerated. Only closing contacts are applied.
+unsafe export fn dme_apply_contact(
+    node_positions: ptr,
+    node_velocities: ptr,
+    inverse_masses: ptr,
+    node_count: i64,
+    contact: ptr
+) -> i64 {
+    if (node_count < 0) {
+        return -1;
+    }
+    let point_x = load_f32(contact);
+    let point_y = load_f32(contact + 4);
+    let point_z = load_f32(contact + 8);
+    let normal_x_raw = load_f32(contact + 12);
+    let normal_y_raw = load_f32(contact + 16);
+    let normal_z_raw = load_f32(contact + 20);
+    let relative_x = load_f32(contact + 24);
+    let relative_y = load_f32(contact + 28);
+    let relative_z = load_f32(contact + 32);
+    let impulse = load_f32(contact + 36);
+    let radius = load_f32(contact + 40);
+
+    if (impulse < 0.0 || radius <= 0.000001) {
+        return -2;
+    }
+    let normal_length = vec3_length(normal_x_raw, normal_y_raw, normal_z_raw);
+    if (normal_length <= 0.000001) {
+        return -3;
+    }
+    let normal_x = normal_x_raw / normal_length;
+    let normal_y = normal_y_raw / normal_length;
+    let normal_z = normal_z_raw / normal_length;
+    let normal_speed = relative_x * normal_x + relative_y * normal_y + relative_z * normal_z;
+    if (normal_speed >= 0.0) {
+        return 0;
+    }
+
+    // First pass computes a normalized spatial weight sum. This distributes
+    // the supplied impulse rather than multiplying the total impulse by the
+    // number of nearby nodes.
+    var weight_sum = 0.0;
+    var scan_index = 0;
+    while (scan_index < node_count) {
+        let position_pointer = node_positions + scan_index * 12;
+        let inverse_mass_pointer = inverse_masses + scan_index * 4;
+        let x = load_f32(position_pointer);
+        let y = load_f32(position_pointer + 4);
+        let z = load_f32(position_pointer + 8);
+        let inverse_mass = load_f32(inverse_mass_pointer);
+        let distance = vec3_length(x - point_x, y - point_y, z - point_z);
+        if (distance < radius && inverse_mass > 0.0) {
+            let falloff = clamp_f64(1.0 - distance / radius, 0.0, 1.0);
+            weight_sum = weight_sum + falloff * falloff;
+        }
+        scan_index = scan_index + 1;
+    }
+    if (weight_sum <= 0.000001) {
+        return 0;
+    }
+
+    var affected_count = 0;
+    var apply_index = 0;
+    while (apply_index < node_count) {
+        let position_pointer = node_positions + apply_index * 12;
+        let velocity_pointer = node_velocities + apply_index * 12;
+        let inverse_mass_pointer = inverse_masses + apply_index * 4;
+        let x = load_f32(position_pointer);
+        let y = load_f32(position_pointer + 4);
+        let z = load_f32(position_pointer + 8);
+        let inverse_mass = load_f32(inverse_mass_pointer);
+        let distance = vec3_length(x - point_x, y - point_y, z - point_z);
+        if (distance < radius && inverse_mass > 0.0) {
+            let falloff = clamp_f64(1.0 - distance / radius, 0.0, 1.0);
+            let weight = falloff * falloff;
+            let velocity_scale = impulse * weight / weight_sum * inverse_mass;
+            let velocity_x = load_f32(velocity_pointer);
+            let velocity_y = load_f32(velocity_pointer + 4);
+            let velocity_z = load_f32(velocity_pointer + 8);
+            store_f32(velocity_pointer, velocity_x + normal_x * velocity_scale);
+            store_f32(velocity_pointer + 4, velocity_y + normal_y * velocity_scale);
+            store_f32(velocity_pointer + 8, velocity_z + normal_z * velocity_scale);
+            affected_count = affected_count + 1;
+        }
+        apply_index = apply_index + 1;
+    }
+    return affected_count;
+}
+
 // Deterministic executable regression vector for the kernel.
 let length = vec3_length(3.0, 4.0, 0.0);
 let strain = beam_strain(0.0, 0.0, 0.0, 3.0, 4.0, 0.0, 4.0);
