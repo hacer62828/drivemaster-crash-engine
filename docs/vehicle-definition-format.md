@@ -48,8 +48,8 @@ A separate visual map associates structural node IDs with body-mesh regions, pan
     {"id": 2, "rest_position": [0.8, 0.45, 1.4], "inverse_mass": 0.002, "flags": []}
   ],
   "beams": [
-    {"a": 0, "b": 1, "stiffness": 0.85, "damping": 0.12, "yield_strain": 0.08, "break_strain": 0.32, "damage_rate": 1.0},
-    {"a": 0, "b": 2, "stiffness": 0.85, "damping": 0.12, "yield_strain": 0.08, "break_strain": 0.32, "damage_rate": 1.0}
+    {"a": 0, "b": 1, "rest_length": 0.943398, "stiffness": 0.85, "damping": 0.12, "yield_strain": 0.08, "break_strain": 0.32, "damage_rate": 1.0},
+    {"a": 0, "b": 2, "rest_length": 0.943398, "stiffness": 0.85, "damping": 0.12, "yield_strain": 0.08, "break_strain": 0.32, "damage_rate": 1.0}
   ],
   "parts": [
     {"id": 10, "anchor_node": 0, "detach_damage": 1.0, "name": "front_bumper"}
