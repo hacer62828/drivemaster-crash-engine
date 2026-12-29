@@ -140,16 +140,15 @@ def main() -> int:
     # Apply a localized impulse using the exact point/normal/relative-velocity
     # concepts collected by DriveMaster's Godot contact bridge.
     library.dme_apply_contact.argtypes = [
-        ctypes.POINTER(ctypes.c_float),
-        ctypes.POINTER(ctypes.c_float),
-        ctypes.POINTER(ctypes.c_float),
-        ctypes.c_int64,
-        ctypes.POINTER(ctypes.c_float),
+        ctypes.POINTER(Node), ctypes.POINTER(ctypes.c_float),
+        ctypes.c_int64, ctypes.POINTER(ctypes.c_float),
     ]
     library.dme_apply_contact.restype = ctypes.c_int64
-    contact_positions = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 2.0, 0.0, 0.0)
+    contact_nodes = (Node * 2)(
+        Node(0.0, 0.0, 0.0, 1.0),
+        Node(2.0, 0.0, 0.0, 1.0),
+    )
     contact_velocities = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    contact_inverse_masses = (ctypes.c_float * 2)(1.0, 1.0)
     # point(0,0,0), normal(+X), relative velocity(-10,0,0),
     # impulse=2, influence radius=3.
     contact_record = (ctypes.c_float * 11)(
@@ -157,8 +156,7 @@ def main() -> int:
         -10.0, 0.0, 0.0, 2.0, 3.0,
     )
     affected = library.dme_apply_contact(
-        contact_positions, contact_velocities, contact_inverse_masses,
-        2, contact_record
+        contact_nodes, contact_velocities, 2, contact_record
     )
     assert affected == 2, f"contact should affect two nodes, got {affected}"
     assert math.isclose(contact_velocities[0], 1.8, rel_tol=1e-5, abs_tol=1e-6)
@@ -172,11 +170,59 @@ def main() -> int:
         10.0, 0.0, 0.0, 2.0, 3.0,
     )
     separating_count = library.dme_apply_contact(
-        contact_positions, separating_velocities, contact_inverse_masses,
-        2, separating_record
+        contact_nodes, separating_velocities, 2, separating_record
     )
     assert separating_count == 0
     assert list(separating_velocities) == [0.0] * 6
+
+    # Exercise one entire world step: contact impulse, gravity/velocity
+    # integration, and iterative structural constraints.
+    class WorldStep(ctypes.Structure):
+        _fields_ = [
+            ("nodes", ctypes.POINTER(Node)),
+            ("node_count", ctypes.c_int64),
+            ("velocities", ctypes.POINTER(ctypes.c_float)),
+            ("beams", ctypes.POINTER(Beam)),
+            ("beam_count", ctypes.c_int64),
+            ("contacts", ctypes.POINTER(ctypes.c_float)),
+            ("contact_count", ctypes.c_int64),
+            ("delta_seconds", ctypes.POINTER(ctypes.c_float)),
+            ("iterations", ctypes.c_int64),
+            ("gravity_x", ctypes.c_float),
+            ("gravity_y", ctypes.c_float),
+            ("gravity_z", ctypes.c_float),
+        ]
+
+    library.dme_step_world.argtypes = [ctypes.POINTER(WorldStep)]
+    library.dme_step_world.restype = ctypes.c_int64
+    world_nodes = (Node * 2)(
+        Node(0.0, 0.0, 0.0, 1.0),
+        Node(2.0, 0.0, 0.0, 1.0),
+    )
+    world_velocities = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    world_beams = (Beam * 1)(
+        Beam(0, 1, 2.0, 0.5, 0.1, 0.4, 1.5, 0.0, 0, 0.0),
+    )
+    world_contacts = (ctypes.c_float * 11)(
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+        -10.0, 0.0, 0.0, 2.0, 3.0,
+    )
+    world_dt = ctypes.c_float(0.016)
+    world = WorldStep(
+        world_nodes, 2, world_velocities, world_beams, 1,
+        world_contacts, 1, ctypes.pointer(world_dt), 4, 0.0, -9.81, 0.0,
+    )
+    world_result = library.dme_step_world(ctypes.byref(world))
+    assert world_result == 1, f"world step failed: {world_result}"
+    assert math.isclose(world_velocities[0], 1.8, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(world_velocities[3], 0.2, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(world_velocities[1], -9.81 * 0.016, rel_tol=1e-5, abs_tol=1e-6)
+    final_length = math.dist(
+        (world_nodes[0].x, world_nodes[0].y, world_nodes[0].z),
+        (world_nodes[1].x, world_nodes[1].y, world_nodes[1].z),
+    )
+    assert abs(final_length - 2.0) < 0.002, f"constraint solve did not converge: {final_length}"
+    assert world_beams[0].peak_strain > 0.0
 
     # Invalid rest length must return a status without writing a result.
     invalid_source_values = source_values.copy()
@@ -193,6 +239,7 @@ def main() -> int:
     print("Float32 Godot-facing buffer: passed")
     print("Batched node/beam pass: passed")
     print("Localized contact impulse distribution: passed")
+    print("Integrated contact/gravity/beam world step: passed")
     print("Invalid beam index preflight: passed")
     print("Invalid rest length: rejected without modifying output")
     return 0
