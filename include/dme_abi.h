@@ -15,32 +15,36 @@ extern "C" {
 
 #define DME_ABI_VERSION 1u
 
-typedef enum dme_status {
+typedef int32_t dme_status;
+enum {
     DME_STATUS_OK = 0,
     DME_STATUS_INVALID_ARGUMENT = 1,
     DME_STATUS_ABI_MISMATCH = 2,
     DME_STATUS_CAPACITY_TOO_SMALL = 3,
     DME_STATUS_NOT_FOUND = 4,
     DME_STATUS_INTERNAL_ERROR = 5
-} dme_status;
+};
 
-typedef enum dme_node_flags {
+typedef uint32_t dme_node_flags;
+enum {
     DME_NODE_FIXED = 1u << 0,
     DME_NODE_DISABLED = 1u << 1
-} dme_node_flags;
+};
 
-typedef enum dme_part_flags {
+typedef uint32_t dme_part_flags;
+enum {
     DME_PART_ATTACHED = 1u << 0,
     DME_PART_DETACHED = 1u << 1,
     DME_PART_DISABLED = 1u << 2
-} dme_part_flags;
+};
 
-typedef enum dme_event_type {
+typedef uint32_t dme_event_type;
+enum {
     DME_EVENT_BEAM_YIELDED = 1,
     DME_EVENT_BEAM_BROKEN = 2,
     DME_EVENT_PART_DETACHED = 3,
     DME_EVENT_CONTACT_IGNORED = 4
-} dme_event_type;
+};
 
 typedef struct dme_vec3 {
     float x;
@@ -130,8 +134,8 @@ typedef struct dme_part_event {
     uint64_t vehicle_id;
     uint32_t subject_id;
     uint32_t reserved;
-    dme_vec3 position_world;
-    dme_vec3 velocity_world;
+    dme_vec3 position_local;
+    dme_vec3 velocity_local;
     float simulation_time;
 } dme_part_event;
 
