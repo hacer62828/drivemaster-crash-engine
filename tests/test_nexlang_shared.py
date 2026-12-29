@@ -15,10 +15,15 @@ def main() -> int:
     library_path = pathlib.Path(sys.argv[1]).resolve()
     library = ctypes.CDLL(str(library_path))
 
+    library.dme_abi_version.argtypes = []
+    library.dme_abi_version.restype = ctypes.c_uint32
+    version = library.dme_abi_version()
+    assert version == 1, f"unexpected public DME ABI version: {version}"
+
     library.dme_kernel_version.argtypes = []
     library.dme_kernel_version.restype = ctypes.c_int64
-    version = library.dme_kernel_version()
-    assert version == 1, f"unexpected kernel ABI version: {version}"
+    kernel_version = library.dme_kernel_version()
+    assert kernel_version == 1, f"unexpected kernel ABI version: {kernel_version}"
 
     library.dme_beam_solve.argtypes = [
         ctypes.POINTER(ctypes.c_double),
@@ -46,6 +51,28 @@ def main() -> int:
             f"output[{index}] expected {value}, got {output[index]}"
         )
 
+    # Exercise the float32 entry point that matches Godot-facing scalar fields.
+    library.dme_beam_solve_f32.argtypes = [
+        ctypes.POINTER(ctypes.c_float),
+        ctypes.POINTER(ctypes.c_float),
+    ]
+    library.dme_beam_solve_f32.restype = ctypes.c_int64
+    f32_source_values = [
+        0.0, 0.0, 0.0,
+        3.0, 4.0, 0.0,
+        4.0, 0.5, 1.0, 1.0,
+        0.1, 1.5, 0.016, 0.0, 0.35,
+    ]
+    f32_source = (ctypes.c_float * len(f32_source_values))(*f32_source_values)
+    f32_output = (ctypes.c_float * 6)(*([-1.0] * 6))
+    f32_status = library.dme_beam_solve_f32(f32_source, f32_output)
+    assert f32_status == 0, f"float32 beam solve failed: {f32_status}"
+    f32_expected = [0.25, 0.5, 0.15, -0.15, 0.0036, 0.0]
+    for index, value in enumerate(f32_expected):
+        assert math.isclose(f32_output[index], value, rel_tol=1e-5, abs_tol=1e-7), (
+            f"f32 output[{index}] expected {value}, got {f32_output[index]}"
+        )
+
     # Invalid rest length must return a status without writing a result.
     invalid_source_values = source_values.copy()
     invalid_source_values[6] = 0.0
@@ -56,8 +83,9 @@ def main() -> int:
     assert list(invalid_output) == [-9.0] * 6, "invalid input partially modified output buffer"
 
     print("NexLang shared library: loaded")
-    print(f"Kernel ABI version: {version}")
+    print(f"Public DME ABI version: {version} (kernel ABI version {kernel_version})")
     print("Beam solve: strain=0.25 correction=0.5 node_deltas=(0.15,-0.15) damage=0.0036")
+    print("Float32 Godot-facing buffer: passed")
     print("Invalid rest length: rejected without modifying output")
     return 0
 
