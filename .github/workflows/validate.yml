@@ -52,3 +52,7 @@ jobs:
           native_output="$(/tmp/nexlang-beam-kernel)"
           printf 'NexLang native beam-kernel output:\n%s\n' "$native_output"
           test "$native_output" = "$expected"
+      - name: Build and exercise the NexLang native shared library
+        run: |
+          python tools/NexLang/nexlang build src/nexlang/beam_solver.nex --target linux-x86_64-shared -o /tmp/libdme_nexlang.so
+          python tests/test_nexlang_shared.py /tmp/libdme_nexlang.so
