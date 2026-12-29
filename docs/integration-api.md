@@ -2,77 +2,104 @@
 
 ## Purpose and status
 
-This document defines the intended boundary between the Godot game and the NexLang crash engine. It is an implementation contract, not a claim that the native engine currently exists.
+This document distinguishes the implemented experimental kernel ABI from the intended production ABI. The two are not interchangeable.
 
-DriveMaster's previous GDScript damage/deformation implementation has been removed. The game still uses Godot's ordinary rigid-body collision response and crash audio. Its bridge collects real Godot contact-manifold telemetry and buffers it for a future native extension; it does not deform vehicles or apply damage. There is no crash-engine shared library or GDExtension packaged yet.
+DriveMaster's previous GDScript damage/deformation implementation has been removed. The game still uses Godot's ordinary rigid-body collision response and crash audio. Its bridge collects real Godot contact-manifold telemetry and buffers it for a future native extension; it does not deform vehicles or call the current shared library.
 
 ## Current executable component
 
-src/nexlang/beam_solver.nex is an executable NexLang scalar kernel. It implements vector length, beam strain, stiffness correction, inverse-mass-weighted endpoint deltas, damage accumulation and beam-break evaluation. The Crash Engine CI checks it in the NexLang VM and as a native Linux x86-64 executable.
+src/nexlang/beam_solver.nex is NexLang source compiled into a Linux x86-64 ELF shared library by NexLang's own Stage 0 backend. CI loads that generated library and calls its functions through caller-owned buffers.
 
-The kernel is not yet connected to DriveMaster's live contact buffer. It does not contain the full vehicle arrays/structs, world accumulator, fixed-step loop, snapshot/event buffers or native ABI exports.
+The tested functions include:
+- dme_kernel_abi_version and dme_kernel_version.
+- dme_beam_solve and dme_beam_solve_f32.
+- dme_solve_beam_batch.
+- dme_apply_contact.
+- dme_step_world.
+
+The implementation and exact record layouts are declared in include/dme_kernel_abi.h. CI compiles that C header with layout assertions and uses matching ctypes layouts to call the real generated .so.
+
+## Experimental kernel ABI
+
+The kernel ABI is Linux x86-64 specific and deliberately low-level. All memory is caller-owned; the library does not retain pointers after a call. The caller must pass valid, correctly aligned buffers and counts that match their allocation sizes.
+
+### Node record
+
+A dme_kernel_node is 16 bytes:
+- x, y, z: float32 position;
+- inverse_mass: float32 (zero means fixed).
+
+Node velocities are a separate packed xyz float32 array with 12 bytes per node.
+
+### Beam record
+
+A dme_kernel_beam is 40 bytes:
+- node_a and node_b: uint32 node indices;
+- rest_length, stiffness, yield_strain, break_strain, damage_rate and damage: float32;
+- broken: uint32;
+- peak_strain: float32.
+
+### Contact record
+
+Each contact is 44 bytes (11 float32 values):
+- point xyz;
+- response normal xyz;
+- relative velocity xyz;
+- impulse magnitude;
+- influence radius.
+
+The response normal is normalized by the kernel. A contact is only applied when relative velocity is closing along that normal. The impulse is distributed among nearby dynamic nodes using squared distance falloff and inverse-mass weighting.
+
+### World-step descriptor
+
+dme_kernel_world_step is 88 bytes on the 64-bit target:
+- +0 nodes pointer; +8 node_count (i64);
+- +16 velocities pointer; +24 beams pointer; +32 beam_count (i64);
+- +40 contacts pointer; +48 contact_count (i64);
+- +56 delta_seconds pointer to one f32 value; +64 iterations (i64);
+- +72/+76/+80 gravity xyz (f32).
+
+One call validates the input descriptors and references, applies contacts, integrates gravity/velocity/position and runs the iterative beam constraints. Delta time must be in (0, 0.1], contact count cannot exceed 256, and iterations must be 1..16.
+
+### Status behavior
+
+- Zero from the single-beam functions means success.
+- Negative values indicate invalid counts, beam indices/rest lengths, iteration bounds or contact validation errors.
+- dme_solve_beam_batch and dme_step_world return the number of beams processed on success.
+- The buffers are mutated in place. The caller must not assume transactional rollback for arbitrary invalid pointers; only the documented preflight validation cases are guaranteed to reject before mutation.
+
+This is an experimental kernel ABI, not the production vehicle ABI. Its version symbol is dme_kernel_abi_version, not dme_abi_version.
+
+## Intended production ABI
+
+include/dme_abi.h remains the future production world/vehicle/events contract. It describes opaque world and vehicle handles, vehicle definitions, snapshots, events, capacity-aware buffers and lifecycle calls. The current kernel .so does not implement that complete contract. The production header is contract-only.
+
+The final adapter should use a Godot GDExtension class and pass buffers through the production ABI. The extension must remain transport glue; simulation logic stays in NexLang. Do not claim that a GDScript bridge has loaded the current library until a GDExtension binary exists and is actually loaded by Godot.
 
 ## Ownership
 
-- NexLang engine: structural nodes and beams, fixed-step simulation, localized contact response, deformation, damage, beam failure, part detachment and state snapshots.
-- Godot game: controls, rigid-body/world integration, rendering, imported asset loading, audio, HUD and game modes.
+- NexLang engine: structural nodes and beams, constraint solving, contact response, per-beam damage/failure and future state snapshots.
+- Godot game: controls, world contact collection, rendering, imported asset loading, audio, HUD and game modes.
 - GDExtension adapter: data conversion and transport only. It must not contain a second physics or damage solver.
-- NexLang compiler: compiles the solver source and produces the native library. It must own the compiler pipeline and native backend; another language's compiler framework is not an acceptable substitute.
+- NexLang compiler: compiles solver source and produces native artifacts; its permanent frontend/backend must be NexLang implementations.
 
-## Native library boundary
+## DriveMaster contact flow
 
-The intended engine artifact is a platform-specific shared library exporting the versioned C ABI in include/dme_abi.h. NexLang must eventually emit stable C-callable symbols and shared libraries for each supported target. Internal NexLang object layouts must never cross the ABI.
+DriveMaster registers a PhysicsServer3D force-integration callback for each active vehicle. The callback reads actual contact point, body-local normal, relative contact-point velocities and contact impulse from PhysicsDirectBodyState3D, converts values into vehicle-local coordinates and submits them to crash_engine_bridge.gd.
 
-The ABI uses fixed-width integers, float32 interchange values, explicit struct-size/version fields where applicable, opaque world handles, caller-owned input/output buffers and explicit capacities. Vehicle definition arrays are borrowed only for the duration of the create call; the engine copies the data it needs.
+The bridge assigns monotonically increasing contact IDs, keeps a bounded 256-contact diagnostic queue, counts dropped records and forwards only when DriveMasterCrashEngine GDExtension is loaded. Currently it has no GDExtension target to load, so contacts remain buffered diagnostics.
 
-NexLang Stage 0 currently does not implement C ABI exports or shared-library output. The ABI header is a contract for future implementation, not evidence that a compatible binary exists. The NexLang compiler does now compile and run the scalar beam kernel but cannot yet produce the DriveMaster runtime library.
-
-## Required simulation lifecycle
-
-1. Query dme_abi_version() and reject incompatible ABI versions.
-2. Create a world with a fixed step, solver iteration count, catch-up limit, contact capacity and gravity.
-3. Create each vehicle from a validated structural definition.
-4. Submit contact records using monotonically assigned contact IDs.
-5. Advance the world in fixed-size steps, bounded by the configured catch-up limit.
-6. Read node and part snapshots into caller-owned buffers.
-7. Drain events such as yielded/broken beams and detached parts.
-8. Destroy vehicle and world handles deterministically.
-
-Never retain a caller-owned pointer beyond the documented call. Buffer functions must report the required/written count and return DME_STATUS_CAPACITY_TOO_SMALL instead of writing beyond capacity.
-
-## Contact flow
-
-DriveMaster now registers a PhysicsServer3D force-integration callback for each active vehicle. The callback reads the reported contact count, collider object, world contact point, body-local contact normal, both bodies' contact-point velocities and the contact impulse from PhysicsDirectBodyState3D. It converts the world point and relative velocity into the vehicle-local frame before calling the bridge. The configured max_contacts_reported value bounds the reported manifold size.
-
-DriveMaster currently submits actual contact points, body-local normals, relative contact-point velocities and impulse magnitudes from the physics integration state, converted into vehicle-local coordinates. The bridge assigns contact IDs and keeps a bounded diagnostic queue. A future native engine must still deduplicate contacts across callbacks/vehicles and consume them during its next fixed simulation step.
-
-Do not apply the same chassis impact twice through independent Godot and NexLang solvers. When NexLang simulation becomes authoritative, define a controlled handoff for rigid-body motion and disable the corresponding duplicate impact response.
-
-## DriveMaster adapter contract
-
-DriveMaster looks for res://bin/drivemaster_crash_engine.gdextension. The extension must register DriveMasterCrashEngine and expose submit_contact with contact ID, vehicle ID, other body ID, local point, local normal, local relative velocity, simulation time and impulse estimate.
-
-The GDScript bridge assigns monotonically increasing contact IDs, normalizes usable normals, retains the non-negative contact impulse estimate, keeps a bounded 256-contact diagnostic queue, counts queue drops and forwards the contact data to the extension only when the class and method are present. It also exposes a diagnostics dictionary for future in-game telemetry/debug UI.
-
-The bridge does not fabricate engine state. Until the extension is successfully loaded, the status remains NEXLANG ENGINE NOT BUILT — CONTACTS BUFFERED ONLY.
-
-## Threading and memory
-
-Start single-threaded. One simulation thread owns a world; calls must not race with dme_step. The caller owns all buffers. No engine pointer may outlive its documented lifetime. Threading can be introduced only after deterministic ownership and snapshot synchronization are tested.
-
-## Target packaging
-
-Build separate native artifacts for every supported OS/CPU/ABI. Initial targets should be selected deliberately (for example Windows x86_64, Linux x86_64 and Android arm64-v8a) and marked supported only after CI builds and executes a smoke test for each. Godot Android export must include the Android-compatible extension/library. Desktop artifacts are not interchangeable with Android libraries.
+The experimental kernel's contact record does not yet carry vehicle ID, collider ID, contact ID or simulation time. A future production ABI adapter must map these fields and deduplicate callbacks across vehicles and physics frames.
 
 ## Verification gates
 
 The game/engine integration is not complete until:
-- ABI version and struct-size checks pass.
+- The production ABI is implemented by the native library.
 - A vehicle definition can be created and removed safely.
 - Contact IDs are deduplicated.
-- A fixed-step advances and produces finite snapshots.
-- Snapshot buffers report capacities correctly.
-- A deterministic fixture produces the expected invariants.
+- A fixed-step accumulator advances within a bounded catch-up limit.
+- Snapshot/event buffers report capacities correctly.
+- A deterministic fixture produces expected invariants.
 - Imported vehicle node-to-mesh mappings are validated.
-- At least one real Godot collision visibly deforms the correct vehicle region.
+- A real Godot collision visibly deforms the correct vehicle region.
 - The previous damage system is confirmed absent and no duplicate solver is active.
