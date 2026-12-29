@@ -93,7 +93,13 @@ fn beam_damage(
 }
 
 fn beam_is_broken(strain: f64, break_strain: f64, damage: f64) -> bool {
-    return strain >= break_strain || damage >= 1.0;
+    if (strain >= break_strain) {
+        return true;
+    }
+    if (damage >= 1.0) {
+        return true;
+    }
+    return false;
 }
 
 // Deterministic executable regression vector for the kernel.
