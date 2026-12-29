@@ -216,6 +216,103 @@ unsafe export fn dme_beam_solve_f32(input: ptr, output: ptr) -> i64 {
     return 0;
 }
 
+// Array-backed solver pass over caller-owned packed float32 records.
+// Node record (16 bytes): x, y, z, inverse_mass (four f32 values).
+// Beam record (36 bytes): node_a u32, node_b u32, rest_length,
+// stiffness, yield_strain, break_strain, damage_rate, damage (six f32),
+// broken u32. The timestep pointer contains one f32 value.
+// All offsets and lengths are checked before any node is modified.
+unsafe export fn dme_solve_beam_batch(
+    nodes: ptr,
+    node_count: i64,
+    beams: ptr,
+    beam_count: i64,
+    delta_seconds_pointer: ptr
+) -> i64 {
+    if (node_count < 0 || beam_count < 0) {
+        return -1;
+    }
+    let delta_seconds = load_f32(delta_seconds_pointer);
+    if (delta_seconds < 0.0) {
+        return -1;
+    }
+
+    // Preflight every beam before mutating state so invalid indices cannot
+    // leave the caller with a partially advanced vehicle.
+    var validation_index = 0;
+    while (validation_index < beam_count) {
+        let beam_pointer = beams + validation_index * 36;
+        let node_a_index = load_u32(beam_pointer);
+        let node_b_index = load_u32(beam_pointer + 4);
+        let rest_length = load_f32(beam_pointer + 8);
+        if (node_a_index >= node_count || node_b_index >= node_count) {
+            return -2;
+        }
+        if (rest_length <= 0.000001) {
+            return -3;
+        }
+        validation_index = validation_index + 1;
+    }
+
+    var beam_index = 0;
+    while (beam_index < beam_count) {
+        let beam_pointer = beams + beam_index * 36;
+        let node_a_index = load_u32(beam_pointer);
+        let node_b_index = load_u32(beam_pointer + 4);
+        let node_a_pointer = nodes + node_a_index * 16;
+        let node_b_pointer = nodes + node_b_index * 16;
+        let rest_length = load_f32(beam_pointer + 8);
+        let stiffness = load_f32(beam_pointer + 12);
+        let yield_strain = load_f32(beam_pointer + 16);
+        let break_strain = load_f32(beam_pointer + 20);
+        let damage_rate = load_f32(beam_pointer + 24);
+        let current_damage = load_f32(beam_pointer + 28);
+        let broken = load_u32(beam_pointer + 32);
+
+        if (broken == 0) {
+            let ax = load_f32(node_a_pointer);
+            let ay = load_f32(node_a_pointer + 4);
+            let az = load_f32(node_a_pointer + 8);
+            let bx = load_f32(node_b_pointer);
+            let by = load_f32(node_b_pointer + 4);
+            let bz = load_f32(node_b_pointer + 8);
+            let inverse_mass_a = load_f32(node_a_pointer + 12);
+            let inverse_mass_b = load_f32(node_b_pointer + 12);
+
+            let dx = bx - ax;
+            let dy = by - ay;
+            let dz = bz - az;
+            let length = vec3_length(dx, dy, dz);
+            let strain = beam_strain(ax, ay, az, bx, by, bz, rest_length);
+            let correction = beam_correction(length, rest_length, stiffness);
+            let total_inverse_mass = inverse_mass_a + inverse_mass_b;
+
+            if (length > 0.000001 && total_inverse_mass > 0.000001) {
+                let move_a_x = beam_node_a_delta(dx, length, rest_length, stiffness, inverse_mass_a, inverse_mass_b);
+                let move_a_y = beam_node_a_delta(dy, length, rest_length, stiffness, inverse_mass_a, inverse_mass_b);
+                let move_a_z = beam_node_a_delta(dz, length, rest_length, stiffness, inverse_mass_a, inverse_mass_b);
+                let move_b_x = beam_node_b_delta(dx, length, rest_length, stiffness, inverse_mass_a, inverse_mass_b);
+                let move_b_y = beam_node_b_delta(dy, length, rest_length, stiffness, inverse_mass_a, inverse_mass_b);
+                let move_b_z = beam_node_b_delta(dz, length, rest_length, stiffness, inverse_mass_a, inverse_mass_b);
+                store_f32(node_a_pointer, ax + move_a_x);
+                store_f32(node_a_pointer + 4, ay + move_a_y);
+                store_f32(node_a_pointer + 8, az + move_a_z);
+                store_f32(node_b_pointer, bx + move_b_x);
+                store_f32(node_b_pointer + 4, by + move_b_y);
+                store_f32(node_b_pointer + 8, bz + move_b_z);
+            }
+
+            let next_damage = beam_damage(current_damage, strain, yield_strain, damage_rate, delta_seconds);
+            store_f32(beam_pointer + 28, next_damage);
+            if (beam_is_broken(strain, break_strain, next_damage)) {
+                store_u32(beam_pointer + 32, 1);
+            }
+        }
+        beam_index = beam_index + 1;
+    }
+    return beam_count;
+}
+
 // Deterministic executable regression vector for the kernel.
 let length = vec3_length(3.0, 4.0, 0.0);
 let strain = beam_strain(0.0, 0.0, 0.0, 3.0, 4.0, 0.0, 4.0);
