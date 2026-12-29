@@ -4,19 +4,22 @@
 
 This document defines the boundary between the Godot 4.3 game and the Nexlang crash engine. It is an implementation contract, not a claim that the native engine currently exists.
 
-DriveMaster's previous GDScript damage/deformation implementation has been removed. The game still uses Godot's ordinary rigid-body collision response and crash audio. Its bridge now collects real Godot contact-manifold telemetry and buffers it for a future native extension; it does not deform vehicles or apply damage. There is no crash-engine shared library or GDExtension packaged yet.
+DriveMaster's previous GDScript damage/deformation implementation has been removed. The game still uses Godot's ordinary rigid-body collision response and crash audio. Its bridge collects real Godot contact-manifold telemetry and buffers it for a future native extension; it does not deform vehicles or apply damage. There is no crash-engine shared library or GDExtension packaged yet.
 
 ## Ownership
 
 - **Nexlang engine:** structural nodes and beams, fixed-step simulation, localized contact response, deformation, damage, beam failure, part detachment and state snapshots.
 - **Godot game:** controls, rigid-body/world integration, rendering, imported asset loading, audio, HUD and game modes.
 - **GDExtension adapter:** data conversion and transport only. It must not contain a second physics or damage solver.
+- **Nexlang compiler:** compiles the solver source and produces the native library. It must own the compiler pipeline and native backend; another language's compiler framework is not an acceptable substitute.
 
 ## Native library boundary
 
 The intended engine artifact is a platform-specific shared library exporting the versioned C ABI in `include/dme_abi.h`. Nexlang must eventually emit stable C-callable symbols and shared libraries for each supported target. Internal Nexlang object layouts must never cross the ABI.
 
 The ABI uses fixed-width integers, float32 interchange values, explicit struct-size/version fields where applicable, opaque world handles, caller-owned input/output buffers and explicit capacities. Vehicle definition arrays are borrowed only for the duration of the create call; the engine copies the data it needs.
+
+The Nexlang compiler currently does not implement C ABI exports or shared-library output. The ABI header is a contract for future implementation, not evidence that a compatible binary exists. The compiler's self-hosting and release gates are tracked in the [Nexlang repository](https://github.com/hacer62828/NexLang/blob/main/docs/compiler/self-hosting-contract.md).
 
 ## Required simulation lifecycle
 
