@@ -1,0 +1,15 @@
+{
+  "format": "dme-solver-contract",
+  "version": 1,
+  "status": "invariants-only until a Nexlang executable solver exists",
+  "cases": [
+    {"id":"fixed-node","input":"A fixed node receives gravity and a contact impulse.","invariants":["position remains unchanged","velocity remains zero"]},
+    {"id":"zero-delta","input":"Advance a vehicle with dt equal to zero.","invariants":["step is rejected","all state values remain finite"]},
+    {"id":"invalid-beam-index","input":"A beam references a node index outside the node array.","invariants":["beam is skipped safely","no out-of-bounds access occurs"]},
+    {"id":"localized-front-contact","input":"Apply an impact near the front-left structural nodes.","invariants":["nearby nodes receive greater response than distant nodes","rear structure is not uniformly translated"]},
+    {"id":"duplicate-contact","input":"Submit the same contact ID twice in one simulation step.","invariants":["the contact is applied at most once"]},
+    {"id":"beam-yield-and-break","input":"Increase beam strain beyond yield and then break thresholds.","invariants":["damage accumulates after yield","beam transitions to broken at configured threshold"]},
+    {"id":"bounded-contact-load","input":"Submit more contacts than the per-step limit.","invariants":["excess contacts follow a documented reject/defer policy","memory use remains bounded"]},
+    {"id":"finite-state-guard","input":"Submit non-finite contact values or invalid configuration values.","invariants":["invalid data is rejected","published snapshots contain only finite numbers"]}
+  ]
+}
