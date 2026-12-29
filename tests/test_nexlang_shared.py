@@ -24,6 +24,7 @@ def main() -> int:
     library.dme_kernel_version.restype = ctypes.c_int64
     kernel_version = library.dme_kernel_version()
     assert kernel_version == 1, f"unexpected kernel ABI version: {kernel_version}"
+    print("stage: abi version", flush=True)
 
     library.dme_beam_solve.argtypes = [
         ctypes.POINTER(ctypes.c_double),
@@ -50,6 +51,7 @@ def main() -> int:
         assert math.isclose(output[index], value, rel_tol=1e-11, abs_tol=1e-12), (
             f"output[{index}] expected {value}, got {output[index]}"
         )
+    print("stage: f64 beam function", flush=True)
 
     # Exercise the float32 entry point that matches Godot-facing scalar fields.
     library.dme_beam_solve_f32.argtypes = [
@@ -72,6 +74,7 @@ def main() -> int:
         assert math.isclose(f32_output[index], value, rel_tol=1e-5, abs_tol=1e-7), (
             f"f32 output[{index}] expected {value}, got {f32_output[index]}"
         )
+    print("stage: f32 beam function", flush=True)
 
     # Batch solver uses packed arrays of float32 nodes and beams.
     class Node(ctypes.Structure):
@@ -118,6 +121,7 @@ def main() -> int:
     assert beams[0].broken == 0
     assert math.isclose(beams[1].damage, 0.2, abs_tol=1e-7)
     assert beams[1].broken == 1
+    print("stage: batched beam function", flush=True)
 
     # A bad index is found in the preflight pass before any node is moved.
     untouched_nodes = (Node * 2)(
@@ -174,6 +178,7 @@ def main() -> int:
     )
     assert separating_count == 0
     assert list(separating_velocities) == [0.0] * 6
+    print("stage: standalone contact function", flush=True)
 
     # Exercise one entire world step: contact impulse, gravity/velocity
     # integration, and iterative structural constraints.
@@ -212,7 +217,9 @@ def main() -> int:
         world_nodes, 2, world_velocities, world_beams, 1,
         world_contacts, 1, ctypes.pointer(world_dt), 4, 0.0, -9.81, 0.0,
     )
+    print("stage: before world step", flush=True)
     world_result = library.dme_step_world(ctypes.byref(world))
+    print("stage: after world step", flush=True)
     assert world_result == 1, f"world step failed: {world_result}"
     assert math.isclose(world_velocities[0], 1.8, rel_tol=1e-5, abs_tol=1e-6)
     assert math.isclose(world_velocities[3], 0.2, rel_tol=1e-5, abs_tol=1e-6)
