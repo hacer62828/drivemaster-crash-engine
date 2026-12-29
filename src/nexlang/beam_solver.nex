@@ -348,9 +348,8 @@ unsafe export fn dme_solve_beam_batch(
 // impulse magnitude, influence radius. The normal points in the direction
 // the vehicle should be accelerated. Only closing contacts are applied.
 unsafe export fn dme_apply_contact(
-    node_positions: ptr,
+    nodes: ptr,
     node_velocities: ptr,
-    inverse_masses: ptr,
     node_count: i64,
     contact: ptr
 ) -> i64 {
@@ -384,18 +383,14 @@ unsafe export fn dme_apply_contact(
         return 0;
     }
 
-    // First pass computes a normalized spatial weight sum. This distributes
-    // the supplied impulse rather than multiplying the total impulse by the
-    // number of nearby nodes.
     var weight_sum = 0.0;
     var scan_index = 0;
     while (scan_index < node_count) {
-        let position_pointer = node_positions + scan_index * 12;
-        let inverse_mass_pointer = inverse_masses + scan_index * 4;
-        let x = load_f32(position_pointer);
-        let y = load_f32(position_pointer + 4);
-        let z = load_f32(position_pointer + 8);
-        let inverse_mass = load_f32(inverse_mass_pointer);
+        let node_pointer = nodes + scan_index * 16;
+        let x = load_f32(node_pointer);
+        let y = load_f32(node_pointer + 4);
+        let z = load_f32(node_pointer + 8);
+        let inverse_mass = load_f32(node_pointer + 12);
         let distance = vec3_length(x - point_x, y - point_y, z - point_z);
         if (distance < radius && inverse_mass > 0.0) {
             let falloff = clamp_f64(1.0 - distance / radius, 0.0, 1.0);
@@ -410,13 +405,12 @@ unsafe export fn dme_apply_contact(
     var affected_count = 0;
     var apply_index = 0;
     while (apply_index < node_count) {
-        let position_pointer = node_positions + apply_index * 12;
+        let node_pointer = nodes + apply_index * 16;
         let velocity_pointer = node_velocities + apply_index * 12;
-        let inverse_mass_pointer = inverse_masses + apply_index * 4;
-        let x = load_f32(position_pointer);
-        let y = load_f32(position_pointer + 4);
-        let z = load_f32(position_pointer + 8);
-        let inverse_mass = load_f32(inverse_mass_pointer);
+        let x = load_f32(node_pointer);
+        let y = load_f32(node_pointer + 4);
+        let z = load_f32(node_pointer + 8);
+        let inverse_mass = load_f32(node_pointer + 12);
         let distance = vec3_length(x - point_x, y - point_y, z - point_z);
         if (distance < radius && inverse_mass > 0.0) {
             let falloff = clamp_f64(1.0 - distance / radius, 0.0, 1.0);
@@ -433,6 +427,114 @@ unsafe export fn dme_apply_contact(
         apply_index = apply_index + 1;
     }
     return affected_count;
+}
+
+// World-step descriptor (88 bytes, x86-64 ABI):
+// +0 nodes ptr, +8 node_count i64, +16 velocities ptr, +24 beams ptr,
+// +32 beam_count i64, +40 contact_records ptr, +48 contact_count i64,
+// +56 delta_seconds ptr (f32), +64 iterations i64,
+// +72/+76/+80 gravity xyz (f32). Contact records are 44 bytes each.
+// The host owns all buffers and clears/submits contact_count per fixed step.
+unsafe export fn dme_step_world(world: ptr) -> i64 {
+    let nodes = load_ptr(world);
+    let node_count = load_i64(world + 8);
+    let velocities = load_ptr(world + 16);
+    let beams = load_ptr(world + 24);
+    let beam_count = load_i64(world + 32);
+    let contacts = load_ptr(world + 40);
+    let contact_count = load_i64(world + 48);
+    let delta_seconds_pointer = load_ptr(world + 56);
+    let iteration_count = load_i64(world + 64);
+    let gravity_x = load_f32(world + 72);
+    let gravity_y = load_f32(world + 76);
+    let gravity_z = load_f32(world + 80);
+    let delta_seconds = load_f32(delta_seconds_pointer);
+
+    if (node_count < 0 || beam_count < 0 || contact_count < 0) {
+        return -1;
+    }
+    if (contact_count > 256 || iteration_count <= 0 || iteration_count > 16) {
+        return -4;
+    }
+    if (delta_seconds <= 0.0 || delta_seconds > 0.1) {
+        return -5;
+    }
+
+    // Validate every contact before changing velocity or position buffers.
+    var validation_contact_index = 0;
+    while (validation_contact_index < contact_count) {
+        let validation_contact = contacts + validation_contact_index * 44;
+        let validation_impulse = load_f32(validation_contact + 36);
+        let validation_radius = load_f32(validation_contact + 40);
+        let validation_nx = load_f32(validation_contact + 12);
+        let validation_ny = load_f32(validation_contact + 16);
+        let validation_nz = load_f32(validation_contact + 20);
+        let validation_normal_length = vec3_length(validation_nx, validation_ny, validation_nz);
+        if (validation_impulse < 0.0 || validation_radius <= 0.000001) {
+            return -6;
+        }
+        if (validation_normal_length <= 0.000001) {
+            return -7;
+        }
+        validation_contact_index = validation_contact_index + 1;
+    }
+
+    // Validate all beam references before applying contacts or integrating.
+    var validation_beam_index = 0;
+    while (validation_beam_index < beam_count) {
+        let validation_beam = beams + validation_beam_index * 40;
+        let validation_node_a = load_u32(validation_beam);
+        let validation_node_b = load_u32(validation_beam + 4);
+        let validation_rest = load_f32(validation_beam + 8);
+        if (validation_node_a >= node_count || validation_node_b >= node_count) {
+            return -2;
+        }
+        if (validation_rest <= 0.000001) {
+            return -3;
+        }
+        validation_beam_index = validation_beam_index + 1;
+    }
+
+    var contact_index = 0;
+    while (contact_index < contact_count) {
+        let contact_pointer = contacts + contact_index * 44;
+        let contact_result = dme_apply_contact(nodes, velocities, node_count, contact_pointer);
+        if (contact_result < 0) {
+            return contact_result;
+        }
+        contact_index = contact_index + 1;
+    }
+
+    // Semi-implicit Euler integration: update velocity from gravity, then
+    // position. Static nodes have inverse mass zero and are not integrated.
+    var node_index = 0;
+    while (node_index < node_count) {
+        let node_pointer = nodes + node_index * 16;
+        let velocity_pointer = velocities + node_index * 12;
+        let inverse_mass = load_f32(node_pointer + 12);
+        if (inverse_mass > 0.0) {
+            let vx = load_f32(velocity_pointer);
+            let vy = load_f32(velocity_pointer + 4);
+            let vz = load_f32(velocity_pointer + 8);
+            let next_vx = vx + gravity_x * delta_seconds;
+            let next_vy = vy + gravity_y * delta_seconds;
+            let next_vz = vz + gravity_z * delta_seconds;
+            store_f32(velocity_pointer, next_vx);
+            store_f32(velocity_pointer + 4, next_vy);
+            store_f32(velocity_pointer + 8, next_vz);
+            let px = load_f32(node_pointer);
+            let py = load_f32(node_pointer + 4);
+            let pz = load_f32(node_pointer + 8);
+            store_f32(node_pointer, px + next_vx * delta_seconds);
+            store_f32(node_pointer + 4, py + next_vy * delta_seconds);
+            store_f32(node_pointer + 8, pz + next_vz * delta_seconds);
+        }
+        node_index = node_index + 1;
+    }
+
+    return dme_solve_beam_batch(
+        nodes, node_count, beams, beam_count, delta_seconds_pointer, iteration_count
+    );
 }
 
 // Deterministic executable regression vector for the kernel.
