@@ -39,8 +39,10 @@ jobs:
         run: python3 -m json.tool tests/solver_contract.json > /dev/null
       - name: Run deterministic solver reference conformance tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
-      - name: Compile-check the public ABI header
-        run: cc -std=c11 -Wall -Wextra -Werror -pedantic -I include -fsyntax-only tests/abi_smoke.c
+      - name: Compile-check the public ABI headers
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -pedantic -I include -fsyntax-only tests/abi_smoke.c
+          cc -std=c11 -Wall -Wextra -Werror -pedantic -I include -fsyntax-only tests/kernel_abi_smoke.c
       - name: Compile and execute the NexLang structural beam kernel
         run: |
           python tools/NexLang/nexlang check src/nexlang/beam_solver.nex
