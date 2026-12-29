@@ -1,8 +1,7 @@
 // DESIGN-STAGE NEXLANG SOURCE — NOT CURRENTLY COMPILABLE.
-// This is the intended Nexlang-owned structural simulation core.
-// It deliberately contains no C++, Rust, LLVM or external physics solver.
-// Nexlang compiler support for structs, arrays, functions, modules and native
-// library export must be implemented before this source can be built.
+// Nexlang owns this simulation. These algorithms are a source-level design target;
+// no C++, Rust, LLVM or external physics solver is used for simulation.
+// Compile only after the Nexlang compiler implements the 0.2 systems requirements.
 
 module drivemaster.crash;
 
@@ -31,6 +30,7 @@ struct StructuralBeam {
     damping: f64;
     yield_strain: f64;
     break_strain: f64;
+    damage_rate: f64;
     damage: f64;
     broken: bool;
 }
@@ -47,6 +47,7 @@ struct VehicleState {
     nodes: Array<StructuralNode>;
     beams: Array<StructuralBeam>;
     last_contact_ids: Array<u64>;
+    contact_radius: f64;
     step_index: u64;
 }
 
@@ -78,6 +79,15 @@ fn vec_normalized(v: Vec3) -> Vec3 {
     return vec_scale(v, 1.0 / length);
 }
 
+fn has_contact_id(vehicle: &VehicleState, contact_id: u64) -> bool {
+    for index in 0..vehicle.last_contact_ids.length() {
+        if vehicle.last_contact_ids[index] == contact_id {
+            return true;
+        }
+    }
+    return false;
+}
+
 fn integrate_node(node: &mut StructuralNode, gravity: Vec3, dt: f64) {
     if node.fixed || node.inverse_mass <= 0.0 {
         return;
@@ -93,7 +103,7 @@ fn solve_beam(nodes: &mut Array<StructuralNode>, beam: &mut StructuralBeam, dt: 
     }
     let a_index = beam.node_a;
     let b_index = beam.node_b;
-    if a_index >= nodes.length() || b_index >= nodes.length() {
+    if a_index >= nodes.length() || b_index >= nodes.length() || a_index == b_index {
         return;
     }
 
@@ -105,22 +115,32 @@ fn solve_beam(nodes: &mut Array<StructuralNode>, beam: &mut StructuralBeam, dt: 
 
     let direction = vec_scale(delta, 1.0 / length);
     let error = length - beam.rest_length;
-    let inv_a = 0.0 if nodes[a_index].fixed else nodes[a_index].inverse_mass;
-    let inv_b = 0.0 if nodes[b_index].fixed else nodes[b_index].inverse_mass;
-    let total_inverse_mass = inv_a + inv_b;
+    var inverse_mass_a: f64 = nodes[a_index].inverse_mass;
+    var inverse_mass_b: f64 = nodes[b_index].inverse_mass;
+    if nodes[a_index].fixed { inverse_mass_a = 0.0; }
+    if nodes[b_index].fixed { inverse_mass_b = 0.0; }
+    let total_inverse_mass = inverse_mass_a + inverse_mass_b;
     if total_inverse_mass <= EPSILON {
         return;
     }
 
     let correction = error * clamp(beam.stiffness, 0.0, 1.0);
-    let move_a = vec_scale(direction, correction * inv_a / total_inverse_mass);
-    let move_b = vec_scale(direction, -correction * inv_b / total_inverse_mass);
+    let move_a = vec_scale(direction, correction * inverse_mass_a / total_inverse_mass);
+    let move_b = vec_scale(direction, -correction * inverse_mass_b / total_inverse_mass);
     nodes[a_index].position = vec_add(nodes[a_index].position, move_a);
     nodes[b_index].position = vec_add(nodes[b_index].position, move_b);
 
+    // Damping acts only along the beam axis, opposing relative extension speed.
+    let relative_speed = vec_dot(vec_sub(nodes[b_index].velocity, nodes[a_index].velocity), direction);
+    let damping_impulse = relative_speed * clamp(beam.damping, 0.0, 1.0) / total_inverse_mass;
+    nodes[a_index].velocity = vec_add(nodes[a_index].velocity,
+        vec_scale(direction, damping_impulse * inverse_mass_a));
+    nodes[b_index].velocity = vec_sub(nodes[b_index].velocity,
+        vec_scale(direction, damping_impulse * inverse_mass_b));
+
     let strain = abs(length - beam.rest_length) / max(beam.rest_length, EPSILON);
     if strain > beam.yield_strain {
-        beam.damage = beam.damage + (strain - beam.yield_strain) * dt;
+        beam.damage = min(1.0, beam.damage + (strain - beam.yield_strain) * beam.damage_rate * dt);
     }
     if strain >= beam.break_strain || beam.damage >= 1.0 {
         beam.broken = true;
@@ -131,25 +151,82 @@ fn apply_contact(vehicle: &mut VehicleState, contact: Contact) {
     if contact.impulse <= 0.0 || not is_finite(contact.impulse) {
         return;
     }
-    // Production implementation: query a spatial index, select nearby nodes,
-    // weight impulse by distance and inverse mass, and deduplicate contact.id.
-    // The full implementation is intentionally pending the Nexlang runtime.
-}
-
-fn step_vehicle(vehicle: &mut VehicleState, gravity: Vec3, dt: f64, iterations: u32) {
-    if dt <= 0.0 || not is_finite(dt) {
+    if vehicle.contact_radius <= EPSILON || has_contact_id(vehicle, contact.id) {
         return;
     }
+    if vehicle.last_contact_ids.length() >= MAX_CONTACTS_PER_STEP {
+        return;
+    }
+
+    let normal = vec_normalized(contact.normal);
+    if vec_length(normal) <= EPSILON {
+        return;
+    }
+
+    // Contacts and structural nodes are both in vehicle-local coordinates.
+    // Quadratic falloff localizes the velocity change around the impact region.
+    var weights: Array<f64> = [];
+    var total_weight: f64 = 0.0;
+    for node_index in 0..vehicle.nodes.length() {
+        let distance = vec_length(vec_sub(vehicle.nodes[node_index].position, contact.point));
+        var weight: f64 = 0.0;
+        if distance < vehicle.contact_radius {
+            let falloff = 1.0 - distance / vehicle.contact_radius;
+            weight = falloff * falloff;
+        }
+        weights.push(weight);
+        total_weight = total_weight + weight;
+    }
+    if total_weight <= EPSILON {
+        return;
+    }
+
+    for node_index in 0..vehicle.nodes.length() {
+        let inverse_mass = vehicle.nodes[node_index].inverse_mass;
+        let weight = weights[node_index];
+        if inverse_mass <= 0.0 || weight <= 0.0 || vehicle.nodes[node_index].fixed {
+            continue;
+        }
+        let share = weight / total_weight;
+        let velocity_change = vec_scale(normal, contact.impulse * share * inverse_mass);
+        vehicle.nodes[node_index].velocity = vec_add(
+            vehicle.nodes[node_index].velocity,
+            velocity_change
+        );
+    }
+
+    vehicle.last_contact_ids.push(contact.id);
+}
+
+fn step_vehicle(
+    vehicle: &mut VehicleState,
+    contacts: Array<Contact>,
+    gravity: Vec3,
+    dt: f64,
+    iterations: u32
+) {
+    if dt <= 0.0 || not is_finite(dt) || iterations == 0 {
+        return;
+    }
+
+    vehicle.last_contact_ids = [];
+    for contact_index in 0..contacts.length() {
+        apply_contact(vehicle, contacts[contact_index]);
+    }
+
     for node_index in 0..vehicle.nodes.length() {
         integrate_node(&mut vehicle.nodes[node_index], gravity, dt);
     }
+
     for iteration in 0..iterations {
         for beam_index in 0..vehicle.beams.length() {
             solve_beam(&mut vehicle.nodes, &mut vehicle.beams[beam_index], dt);
         }
     }
+
     vehicle.step_index = vehicle.step_index + 1;
 }
 
-// Planned exported entry points will be added when Nexlang's native C ABI
-// and shared-library backend are implemented.
+// World accumulator, bounded catch-up, snapshot buffers, part attachment
+// constraints and exported C ABI entry points live in separate modules.
+// They must be added after the compiler supports the required systems features.
