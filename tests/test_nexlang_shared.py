@@ -137,6 +137,47 @@ def main() -> int:
         "batch validation modified nodes before rejecting invalid beam index"
     )
 
+    # Apply a localized impulse using the exact point/normal/relative-velocity
+    # concepts collected by DriveMaster's Godot contact bridge.
+    library.dme_apply_contact.argtypes = [
+        ctypes.POINTER(ctypes.c_float),
+        ctypes.POINTER(ctypes.c_float),
+        ctypes.POINTER(ctypes.c_float),
+        ctypes.c_int64,
+        ctypes.POINTER(ctypes.c_float),
+    ]
+    library.dme_apply_contact.restype = ctypes.c_int64
+    contact_positions = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 2.0, 0.0, 0.0)
+    contact_velocities = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    contact_inverse_masses = (ctypes.c_float * 2)(1.0, 1.0)
+    # point(0,0,0), normal(+X), relative velocity(-10,0,0),
+    # impulse=2, influence radius=3.
+    contact_record = (ctypes.c_float * 11)(
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+        -10.0, 0.0, 0.0, 2.0, 3.0,
+    )
+    affected = library.dme_apply_contact(
+        contact_positions, contact_velocities, contact_inverse_masses,
+        2, contact_record
+    )
+    assert affected == 2, f"contact should affect two nodes, got {affected}"
+    assert math.isclose(contact_velocities[0], 1.8, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(contact_velocities[3], 0.2, rel_tol=1e-5, abs_tol=1e-6)
+    assert contact_velocities[1] == 0.0 and contact_velocities[2] == 0.0
+
+    # Separating contacts are ignored and do not change velocities.
+    separating_velocities = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    separating_record = (ctypes.c_float * 11)(
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+        10.0, 0.0, 0.0, 2.0, 3.0,
+    )
+    separating_count = library.dme_apply_contact(
+        contact_positions, separating_velocities, contact_inverse_masses,
+        2, separating_record
+    )
+    assert separating_count == 0
+    assert list(separating_velocities) == [0.0] * 6
+
     # Invalid rest length must return a status without writing a result.
     invalid_source_values = source_values.copy()
     invalid_source_values[6] = 0.0
@@ -151,6 +192,7 @@ def main() -> int:
     print("Beam solve: strain=0.25 correction=0.5 node_deltas=(0.15,-0.15) damage=0.0036")
     print("Float32 Godot-facing buffer: passed")
     print("Batched node/beam pass: passed")
+    print("Localized contact impulse distribution: passed")
     print("Invalid beam index preflight: passed")
     print("Invalid rest length: rejected without modifying output")
     return 0
