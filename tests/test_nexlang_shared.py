@@ -15,9 +15,9 @@ def main() -> int:
     library_path = pathlib.Path(sys.argv[1]).resolve()
     library = ctypes.CDLL(str(library_path))
 
-    library.dme_abi_version.argtypes = []
-    library.dme_abi_version.restype = ctypes.c_uint32
-    version = library.dme_abi_version()
+    library.dme_kernel_abi_version.argtypes = []
+    library.dme_kernel_abi_version.restype = ctypes.c_uint32
+    version = library.dme_kernel_abi_version()
     assert version == 1, f"unexpected public DME ABI version: {version}"
 
     library.dme_kernel_version.argtypes = []
@@ -241,7 +241,7 @@ def main() -> int:
     assert list(invalid_output) == [-9.0] * 6, "invalid input partially modified output buffer"
 
     print("NexLang shared library: loaded")
-    print(f"Public DME ABI version: {version} (kernel ABI version {kernel_version})")
+    print(f"Kernel buffer ABI version: {version} (kernel ABI version {kernel_version})")
     print("Beam solve: strain=0.25 correction=0.5 node_deltas=(0.15,-0.15) damage=0.0036")
     print("Float32 Godot-facing buffer: passed")
     print("Batched node/beam pass: passed")
