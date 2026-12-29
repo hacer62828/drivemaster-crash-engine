@@ -86,13 +86,13 @@ def main() -> int:
             ("rest_length", ctypes.c_float), ("stiffness", ctypes.c_float),
             ("yield_strain", ctypes.c_float), ("break_strain", ctypes.c_float),
             ("damage_rate", ctypes.c_float), ("damage", ctypes.c_float),
-            ("broken", ctypes.c_uint32),
+            ("broken", ctypes.c_uint32), ("peak_strain", ctypes.c_float),
         ]
 
     library.dme_solve_beam_batch.argtypes = [
         ctypes.POINTER(Node), ctypes.c_int64,
         ctypes.POINTER(Beam), ctypes.c_int64,
-        ctypes.POINTER(ctypes.c_float),
+        ctypes.POINTER(ctypes.c_float), ctypes.c_int64,
     ]
     library.dme_solve_beam_batch.restype = ctypes.c_int64
     nodes = (Node * 3)(
@@ -101,18 +101,18 @@ def main() -> int:
         Node(6.0, 4.0, 0.0, 1.0),
     )
     beams = (Beam * 2)(
-        Beam(0, 1, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0),
-        Beam(1, 2, 3.0, 0.5, 0.1, 0.4, 1.5, 0.2, 1),
+        Beam(0, 1, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0, 0.0),
+        Beam(1, 2, 3.0, 0.5, 0.1, 0.4, 1.5, 0.2, 1, 0.0),
     )
     delta_seconds = ctypes.c_float(0.016)
     processed = library.dme_solve_beam_batch(
-        nodes, len(nodes), beams, len(beams), ctypes.byref(delta_seconds)
+        nodes, len(nodes), beams, len(beams), ctypes.byref(delta_seconds), 4
     )
     assert processed == 2, f"batch solver processed unexpected count: {processed}"
-    assert math.isclose(nodes[0].x, 0.15, rel_tol=1e-5, abs_tol=1e-6)
-    assert math.isclose(nodes[0].y, 0.2, rel_tol=1e-5, abs_tol=1e-6)
-    assert math.isclose(nodes[1].x, 2.85, rel_tol=1e-5, abs_tol=1e-6)
-    assert math.isclose(nodes[1].y, 3.8, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[0].x, 0.28125, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[0].y, 0.375, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[1].x, 2.71875, rel_tol=1e-5, abs_tol=1e-6)
+    assert math.isclose(nodes[1].y, 3.625, rel_tol=1e-5, abs_tol=1e-6)
     assert math.isclose(nodes[2].x, 6.0, abs_tol=1e-7)
     assert math.isclose(beams[0].damage, 0.0036, rel_tol=1e-5, abs_tol=1e-7)
     assert beams[0].broken == 0
@@ -125,12 +125,12 @@ def main() -> int:
         Node(3.0, 4.0, 0.0, 1.0),
     )
     invalid_beams = (Beam * 2)(
-        Beam(0, 1, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0),
-        Beam(0, 9, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0),
+        Beam(0, 1, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0, 0.0),
+        Beam(0, 9, 4.0, 0.5, 0.1, 0.35, 1.5, 0.0, 0, 0.0),
     )
     invalid_status = library.dme_solve_beam_batch(
         untouched_nodes, len(untouched_nodes), invalid_beams,
-        len(invalid_beams), ctypes.byref(delta_seconds)
+        len(invalid_beams), ctypes.byref(delta_seconds), 4
     )
     assert invalid_status == -2, f"invalid node index should return -2, got {invalid_status}"
     assert untouched_nodes[0].x == 0.0 and untouched_nodes[1].x == 3.0, (
