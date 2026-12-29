@@ -108,6 +108,60 @@ fn beam_is_broken(strain: f64, break_strain: f64, damage: f64) -> bool {
     return false;
 }
 
+// Interim native-kernel ABI. Input is 15 little-endian f64 values:
+// A xyz, B xyz, rest length, stiffness, inverse mass A/B, yield strain,
+// damage rate, delta seconds, current damage, break strain.
+// Output is six f64 values: strain, correction, A-x delta, B-x delta,
+// next damage, broken flag. This is not yet the full dme_abi.h world ABI.
+unsafe export fn dme_kernel_version() -> i64 {
+    return 1;
+}
+
+unsafe export fn dme_beam_solve(input: ptr, output: ptr) -> i64 {
+    let ax = load_f64(input);
+    let ay = load_f64(input + 8);
+    let az = load_f64(input + 16);
+    let bx = load_f64(input + 24);
+    let by = load_f64(input + 32);
+    let bz = load_f64(input + 40);
+    let rest = load_f64(input + 48);
+    let stiffness = load_f64(input + 56);
+    let inverse_mass_a = load_f64(input + 64);
+    let inverse_mass_b = load_f64(input + 72);
+    let yield_strain = load_f64(input + 80);
+    let damage_rate = load_f64(input + 88);
+    let delta_seconds = load_f64(input + 96);
+    let current_damage = load_f64(input + 104);
+    let break_strain = load_f64(input + 112);
+
+    if (rest <= 0.000001) {
+        return 1;
+    }
+
+    let delta_x = bx - ax;
+    let delta_y = by - ay;
+    let delta_z = bz - az;
+    let length = vec3_length(delta_x, delta_y, delta_z);
+    let strain = beam_strain(ax, ay, az, bx, by, bz, rest);
+    let correction = beam_correction(length, rest, stiffness);
+    let move_a = beam_node_a_delta(delta_x, length, rest, stiffness, inverse_mass_a, inverse_mass_b);
+    let move_b = beam_node_b_delta(delta_x, length, rest, stiffness, inverse_mass_a, inverse_mass_b);
+    let damage = beam_damage(current_damage, strain, yield_strain, damage_rate, delta_seconds);
+    let broken = beam_is_broken(strain, break_strain, damage);
+
+    store_f64(output, strain);
+    store_f64(output + 8, correction);
+    store_f64(output + 16, move_a);
+    store_f64(output + 24, move_b);
+    store_f64(output + 32, damage);
+    if (broken) {
+        store_f64(output + 40, 1.0);
+    } else {
+        store_f64(output + 40, 0.0);
+    }
+    return 0;
+}
+
 // Deterministic executable regression vector for the kernel.
 let length = vec3_length(3.0, 4.0, 0.0);
 let strain = beam_strain(0.0, 0.0, 0.0, 3.0, 4.0, 0.0, 4.0);
