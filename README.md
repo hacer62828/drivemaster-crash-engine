@@ -58,7 +58,7 @@ Godot remains responsible for rendering, input, audio, menus and scene managemen
 
 ## DriveMaster status
 
-The previous GDScript damage/deformation path has been removed from DriveMaster. The game retains ordinary Godot rigid-body collision response and crash audio. Its bridge now buffers bounded collision telemetry and can forward it to a future `DriveMasterCrashEngine` extension. Current contact point/normal values are coarse estimates, not production narrow-phase manifold data.
+The previous GDScript damage/deformation path has been removed from DriveMaster. The game retains ordinary Godot rigid-body collision response and crash audio. Its bridge now buffers bounded collision telemetry and can forward it to a future `DriveMasterCrashEngine` extension. DriveMaster now reads contact points, normals, relative contact velocities and impulses from Godot's physics contact manifold and converts them into the vehicle-local frame.
 
 There is currently no native library, GDExtension binary or live deformation. The game is therefore not presented as having working crash-engine physics yet.
 
