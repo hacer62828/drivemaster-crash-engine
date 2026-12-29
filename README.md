@@ -1,10 +1,10 @@
 # DriveMaster Crash Engine
 
-**DriveMaster Crash Engine** is the dedicated real-time vehicle deformation and crash-physics system for DriveMaster. Its simulation core is intended to be written in NexLang, using NexLang's own compiler and native backend.
+**DriveMaster Crash Engine** is the dedicated real-time vehicle deformation and crash-physics system for DriveMaster. Its simulation core is written in NexLang source and compiled by the NexLang-owned Stage 0 native backend.
 
 The target is an independent structural vehicle simulation: vehicles are node-and-beam systems, and impacts produce localized, progressive deformation that updates while the game runs. This project does not use or copy BeamNG's proprietary engine or source.
 
-> **Current status:** the repository has a NexLang-owned beam-solver kernel in src/nexlang/beam_solver.nex. CI checks it, runs it in NexLang's Stage 0 VM, builds a Linux x86-64 native executable and checks the same deterministic output from both. The compiler supports the scalar math/functions needed by this kernel. This is the first executable solver component, not the complete world or vehicle solver. There is still no exported engine ABI, native shared library, Godot GDExtension or live DriveMaster deformation.
+> **Current status:** the repository contains an executable NexLang solver kernel and an experimental Linux x86-64 ELF shared library. CI compiles the source in the NexLang VM and native compiler, loads the .so, and calls its exported functions using C-compatible caller-owned buffers. Tests cover beam math, float32/f64 buffers, batched iterative beam constraints, localized contact impulse distribution, and a one-step world function with gravity and beam solving. This is a tested solver slice, not a finished production engine. There is still no Godot GDExtension or live DriveMaster deformation.
 
 ## Repositories
 
@@ -26,47 +26,50 @@ The target is an independent structural vehicle simulation: vehicles are node-an
 
 ## Architecture
 
-DriveMaster (Godot) collects contacts and renders state. A future thin Godot GDExtension transports fixed-width data through a versioned C ABI. The NexLang native engine owns simulation decisions and returns snapshots/events. The adapter is data transport only; it must not implement an alternate damage solver.
+DriveMaster (Godot) collects contacts and renders state. A future thin Godot GDExtension transports fixed-width data through a versioned production C ABI. The NexLang native engine owns simulation decisions and returns snapshots/events. The adapter is data transport only; it must not implement an alternate damage solver.
 
 ## Executable NexLang kernel
 
-src/nexlang/beam_solver.nex currently provides scalar NexLang functions for:
+src/nexlang/beam_solver.nex contains the following executable components:
 
-- 3D vector length using NexLang sqrt(f64).
-- Beam strain from endpoint positions and rest length.
-- Stiffness-limited beam correction.
+- 3D vector length, beam strain and stiffness-limited correction using f64 functions.
 - Inverse-mass-weighted endpoint displacement.
-- Yield-based damage accumulation and clamping.
-- Beam break threshold evaluation.
+- Yield-based damage accumulation, peak-strain tracking and beam-break evaluation.
+- Single-beam f64 and float32 buffer entry points.
+- Batched beam constraints over caller-owned node and beam arrays, with 1–16 bounded iterations and validation before mutation.
+- Localized contact impulse distribution over nearby dynamic nodes using distance falloff and inverse mass.
+- A one-step world entry point that validates queued contact and beam inputs, applies contact impulses, integrates gravity/velocity into positions and runs the iterative beam solver.
 
-The kernel includes a deterministic regression case. Crash Engine CI checks the source, runs it through the NexLang VM, builds it with the NexLang-owned Linux x86-64 backend and compares the native result. The solver is written in NexLang; the existing Python reference solver remains a test oracle only.
+The host owns the packed buffers. The kernel does not allocate or retain their pointers. Current native tests load the generated .so and call all the above functions using ctypes with layouts matching include/dme_kernel_abi.h.
 
-This kernel does not yet hold arrays of nodes/beams, ingest live DriveMaster contact buffers, advance a complete world, publish snapshots, or detach/update vehicle parts. src/nexlang/soft_body.nex remains a design-stage full solver scaffold.
+The current solver is deliberately small. It does not yet implement a vehicle-definition loader, complete world lifecycle, fixed-time accumulator/catch-up, contact-ID deduplication, damping/energy management, snapshots/events, panels/parts, suspension or detachments. The beam kernel is not yet a production vehicle solver. src/nexlang/soft_body.nex remains a design-stage full solver scaffold.
 
 ## Repository layout
 
-- docs/architecture.md — simulation architecture
-- docs/integration-api.md — ABI, lifecycle and Godot boundary
-- docs/solver-spec.md — solver equations and constraints
+- docs/architecture.md — simulation architecture and current boundaries
+- docs/integration-api.md — experimental kernel ABI and future Godot boundary
+- docs/solver-spec.md — solver equations, scope and validation
 - docs/vehicle-definition-format.md — structural vehicle authoring contract
 - docs/platform-target-matrix.md — planned native library targets and acceptance gates
 - docs/roadmap.md — implementation stages and exit gates
-- include/dme_abi.h — versioned native ABI contract, not yet implemented by a binary
-- src/nexlang/beam_solver.nex — executable scalar solver kernel
+- include/dme_abi.h — intended production world/vehicle/events ABI; not implemented by the current kernel
+- include/dme_kernel_abi.h — implemented experimental packed-buffer ABI
+- src/nexlang/beam_solver.nex — executable beam/contact/world-step kernel
 - src/nexlang/soft_body.nex — full solver design scaffold, not currently compilable
-- tests/ — ABI smoke check and solver contract fixtures/reference tests
+- tests/test_nexlang_shared.py — loads and calls the NexLang-built shared library
+- tests/ — ABI layout checks and solver contract fixtures/reference tests
 
 ## DriveMaster status
 
-The previous GDScript damage/deformation path has been removed from DriveMaster. The game retains ordinary Godot rigid-body collision response and crash audio. Its bridge buffers collision telemetry and can forward it to a future DriveMasterCrashEngine extension. DriveMaster reads contact points, normals, relative contact velocities and impulses from Godot's physics contact manifold and converts them into the vehicle-local frame.
+The previous GDScript damage/deformation path has been removed from DriveMaster. The game retains ordinary Godot rigid-body collision response and crash audio. Its bridge collects real collision telemetry (contact points, normals, relative contact-point velocities and impulses) and keeps a bounded diagnostic queue. It can forward contacts only when a future DriveMasterCrashEngine GDExtension is installed.
 
-There is currently no crash-engine shared library, GDExtension binary or live deformation. The game's collision telemetry is real, but the game is not presented as having working crash-engine physics yet.
+There is currently no GDExtension binary, no native solver loaded by the game and no live deformation. The game’s collision telemetry is real; the tested shared library is currently exercised by the Crash Engine CI harness, not by DriveMaster at runtime.
 
 ## NexLang compiler dependency
 
-The solver is NexLang source, not a C++/Rust rewrite or a wrapper around another compiler. The permanent NexLang compiler must own its frontend, typed IR, optimizer, native instruction selection, ABI lowering and shared-library writer. The current Python Stage 0 seed is temporary bootstrap machinery. It now supports the functions and f64 math used by the beam kernel, but it does not yet support structs, arrays/slices, exported C ABI functions or native shared-library output.
+The solver is NexLang source, not a C++/Rust rewrite or a wrapper around another compiler. The permanent NexLang compiler must own its frontend, typed IR, optimizer, native instruction selection, ABI lowering and shared-library writer. The current Python Stage 0 seed is temporary bootstrap machinery. It now supports the functions, f64 math, unsafe pointer-buffer access and limited Linux shared-library exports required by this experimental kernel. It is not yet self-hosted and does not yet support first-class structs/arrays or the full production ABI.
 
-The full engine cannot be packaged until those language and compiler features exist. See the NexLang compiler architecture and self-hosting contract.
+The production engine cannot be packaged until the language and ABI features, remaining simulation systems and Godot adapter are complete.
 
 ## Design principle
 
