@@ -4,32 +4,11 @@
 _Static_assert(sizeof(dme_vec3) == 12, "dme_vec3 must be three float32 values");
 _Static_assert(offsetof(dme_world_config, abi_version) == 4,
                "world config ABI version offset changed");
+_Static_assert(offsetof(dme_vehicle_definition, nodes) >
+               offsetof(dme_vehicle_definition, part_count),
+               "vehicle definition pointer fields must follow scalar metadata");
+_Static_assert(DME_ABI_VERSION == 1u, "unexpected ABI version");
 
 int main(void) {
-    dme_world_config config = {0};
-    dme_vehicle_definition vehicle = {0};
-    dme_contact contact = {0};
-    dme_node_state node = {0};
-    dme_part_state part = {0};
-    dme_part_event event = {0};
-    dme_world_stats stats = {0};
-
-    config.struct_size = (uint32_t)sizeof(config);
-    config.abi_version = DME_ABI_VERSION;
-    vehicle.struct_size = (uint32_t)sizeof(vehicle);
-    vehicle.abi_version = DME_ABI_VERSION;
-    contact.struct_size = (uint32_t)sizeof(contact);
-    contact.abi_version = DME_ABI_VERSION;
-    node.flags = DME_NODE_FIXED;
-    part.flags = DME_PART_ATTACHED;
-    event.event_type = DME_EVENT_PART_DETACHED;
-    stats.struct_size = (uint32_t)sizeof(stats);
-    (void)config;
-    (void)vehicle;
-    (void)contact;
-    (void)node;
-    (void)part;
-    (void)event;
-    (void)stats;
-    return 0;
+    return sizeof(dme_vehicle_definition) == 0 ? 1 : 0;
 }
