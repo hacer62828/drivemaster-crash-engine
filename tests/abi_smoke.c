@@ -24,5 +24,12 @@ int main(void) {
     part.flags = DME_PART_ATTACHED;
     event.event_type = DME_EVENT_PART_DETACHED;
     stats.struct_size = (uint32_t)sizeof(stats);
+    (void)config;
+    (void)vehicle;
+    (void)contact;
+    (void)node;
+    (void)part;
+    (void)event;
+    (void)stats;
     return 0;
 }
