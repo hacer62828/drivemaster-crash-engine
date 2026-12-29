@@ -4,7 +4,7 @@
 
 This document defines the boundary between the Godot 4.3 game and the Nexlang crash engine. It is an implementation contract, not a claim that the native engine currently exists.
 
-DriveMaster's previous GDScript damage/deformation implementation has been removed. The game still uses Godot's ordinary rigid-body collision response and crash audio. Its new bridge currently buffers coarse collision telemetry only; it does not deform vehicles or apply damage. There is no native engine binary or GDExtension packaged yet.
+DriveMaster's previous GDScript damage/deformation implementation has been removed. The game still uses Godot's ordinary rigid-body collision response and crash audio. Its bridge now collects real Godot contact-manifold telemetry and buffers it for a future native extension; it does not deform vehicles or apply damage. There is no crash-engine shared library or GDExtension packaged yet.
 
 ## Ownership
 
@@ -35,7 +35,7 @@ Never retain a caller-owned pointer beyond the documented call. Buffer functions
 
 DriveMaster now registers a PhysicsServer3D force-integration callback for each active vehicle. The callback reads the reported contact count, collider object, world contact point, body-local contact normal, both bodies' contact-point velocities and the contact impulse from PhysicsDirectBodyState3D. It converts the world point and relative velocity into the vehicle-local frame before calling the bridge. The configured max_contacts_reported value bounds the reported manifold size.
 
-The production adapter must replace that approximation with actual contact points/normals from the physics integration state or a dedicated contact collector, convert them into vehicle-local coordinates, estimate or obtain impulse, and deduplicate callbacks by contact identity. The engine consumes contacts during its next fixed simulation step.
+DriveMaster currently submits actual contact points, body-local normals, relative contact-point velocities and impulse magnitudes from the physics integration state, converted into vehicle-local coordinates. The bridge assigns contact IDs and keeps a bounded diagnostic queue. A future native engine must still deduplicate contacts across callbacks/vehicles and consume them during its next fixed simulation step.
 
 Do not apply the same chassis impact twice through independent Godot and Nexlang solvers. When Nexlang simulation becomes authoritative, define a controlled handoff for rigid-body motion and disable the corresponding duplicate impact response.
 
