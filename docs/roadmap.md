@@ -1,26 +1,32 @@
 # Implementation Roadmap
 
-## Phase 0 — contracts and telemetry bridge
+## Phase 0 — contracts, telemetry bridge and first executable kernel
 
 - [x] Establish separate crash-engine repository.
 - [x] Document solver architecture and game integration boundary.
-- [x] Define Nexlang ownership and ABI requirements.
+- [x] Define NexLang ownership and ABI requirements.
 - [x] Define a versioned C ABI with vehicle definitions, snapshots, events and error codes.
 - [x] Define structural vehicle authoring data and validation rules.
 - [x] Add solver-invariant fixtures and ABI header smoke checks.
 - [x] Remove the previous DriveMaster GDScript damage/deformation path.
 - [x] Add the bounded Godot collision telemetry bridge and headless contract test.
 - [x] Replace approximate body-origin contact estimates with real contact-manifold data.
+- [x] Add an executable NexLang beam kernel using typed f64 functions and sqrt.
+- [x] Compile/run the kernel in NexLang VM and native Linux x86-64 CI with matching expected output.
 - [ ] Finalize target OS/CPU support matrix.
 
-## Phase 1 — Nexlang language/compiler prerequisites
+## Phase 1 — NexLang language/compiler prerequisites
 
-- [ ] Finalize the 0.2 systems grammar and memory/ownership semantics.
-- [ ] Implement lexer, parser, source spans and diagnostics in the Nexlang compiler source.
-- [ ] Implement symbol resolution and static type checking.
+- [x] Implement scalar typed functions, parameters, calls, recursion and return checking in Stage 0.
+- [x] Implement f64 arithmetic/comparisons and sqrt in Stage 0 VM and Linux x86-64 backend.
+- [ ] Implement strings/byte buffers, structs, arrays/slices and field/index access in NexLang.
+- [ ] Define and implement ownership/borrowing and complete memory semantics.
+- [ ] Implement module loading, imports, visibility and diagnostics.
+- [ ] Implement lexer, parser, source spans and semantic analysis in NexLang source.
+- [ ] Implement symbol resolution and full static type checking.
 - [ ] Define and verify versioned NexIR with basic blocks and typed operations.
-- [ ] Implement Nexlang bytecode format and VM in Nexlang.
-- [ ] Implement Nexlang-owned native machine-code generation and object/executable writers.
+- [ ] Implement NexLang bytecode format and VM in NexLang.
+- [ ] Implement NexLang-owned native machine-code generation and object/executable writers in NexLang.
 - [ ] Implement C ABI layout, calling conventions and shared-library output.
 - [ ] Add compiler, VM, ABI and cross-target conformance tests.
 - [ ] Bootstrap the first compiler, compile it with itself, and verify reproducible self-hosting.
@@ -28,7 +34,9 @@
 
 ## Phase 2 — standalone crash solver
 
-- [ ] Turn the design-stage node/beam/contact source into compilable Nexlang modules.
+- [x] Implement and execute scalar beam-math kernels for length, strain, correction, endpoint movement, damage and break thresholds.
+- [ ] Turn the design-stage node/beam/contact source into compilable NexLang modules.
+- [ ] Implement node and beam arrays with bounds-safe access.
 - [ ] Implement world accumulator, bounded fixed-step catch-up and snapshots.
 - [ ] Implement stable node integration and beam constraints.
 - [ ] Validate damping and energy behavior under repeated impacts.
@@ -49,7 +57,7 @@
 
 ## Phase 4 — DriveMaster native integration
 
-- [ ] Build Nexlang engine libraries for each supported OS/CPU/ABI.
+- [ ] Build NexLang engine libraries for each supported OS/CPU/ABI.
 - [ ] Implement a thin Godot GDExtension adapter for the versioned ABI.
 - [ ] Register each car's structural definition with the engine.
 - [ ] Advance the engine on a fixed simulation clock.
@@ -68,4 +76,4 @@
 
 ## Exit criteria
 
-A phase is complete only when code exists, relevant tests pass and behavior is verified in the target runtime. Design documents, ABI declarations and pseudocode do not count as a working physics engine. The current repository is contract-complete for the first integration milestone, not solver-complete.
+A phase is complete only when code exists, relevant tests pass and behavior is verified in the target runtime. Design documents, ABI declarations and pseudocode do not count as a working physics engine. Phase 0 now includes a tested executable beam kernel, but the complete solver and Godot integration are not complete.
