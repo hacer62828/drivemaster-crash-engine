@@ -4,7 +4,7 @@
 
 The target is a BeamNG-inspired independent simulation: vehicles are structural node-and-beam systems, and impacts produce localized, progressive deformation that updates while the game runs. This project does not use or copy BeamNG's proprietary engine or source.
 
-> **Current status:** the architecture, Nexlang solver design, versioned ABI, vehicle-definition contract and Godot telemetry bridge are in place. The Nexlang compiler and executable solver are not implemented yet, so the engine is not currently producing deformation.
+> **Current status:** the architecture, Nexlang solver design, versioned ABI, vehicle-definition contract and Godot telemetry bridge are in place. Nexlang now has an initial Stage 0 bytecode compiler/VM and a Nexlang-owned Linux x86-64 ELF backend for integer programs, but it does not yet support the systems-language features or C ABI shared-library output required by this solver. The executable solver and native Godot extension are therefore not built, and the game is not currently producing deformation.
 
 ## Repositories
 
@@ -60,11 +60,11 @@ Godot remains responsible for rendering, input, audio, menus and scene managemen
 
 The previous GDScript damage/deformation path has been removed from DriveMaster. The game retains ordinary Godot rigid-body collision response and crash audio. Its bridge now buffers bounded collision telemetry and can forward it to a future `DriveMasterCrashEngine` extension. DriveMaster now reads contact points, normals, relative contact velocities and impulses from Godot's physics contact manifold and converts them into the vehicle-local frame.
 
-There is currently no native library, GDExtension binary or live deformation. The game is therefore not presented as having working crash-engine physics yet.
+There is currently no crash-engine shared library, GDExtension binary or live deformation. The game's collision telemetry is real, but the game is not presented as having working crash-engine physics yet.
 
 ## Compiler requirement
 
-Nexlang's 0.1 language/compiler does not yet support the complete systems feature set used by the proposed engine source. The lexer, parser, type checker, NexIR, optimizer, native backend and C ABI code generation still need implementation. The `.nex` files are design-stage source until the Nexlang compiler can build them.
+Nexlang's 0.1 language/compiler does not yet support the complete systems feature set used by the proposed engine source. The Stage 0 lexer/parser, semantic checks, bytecode VM and first Linux x86-64 executable backend exist. The advanced typed frontend, NexIR, optimizer, native shared-library output and C ABI code generation still need implementation. The `.nex` files are design-stage source until the Nexlang compiler can build them.
 
 ## Design principle
 
