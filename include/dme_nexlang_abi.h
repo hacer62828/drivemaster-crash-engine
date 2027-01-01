@@ -34,6 +34,11 @@ DME_NEXLANG_API int64_t dme_solve_beam_batch(
     nexlang_buffer *nodes, int64_t node_count,
     nexlang_buffer *beams, int64_t beam_count,
     double delta_seconds, int64_t iteration_count);
+DME_NEXLANG_API int64_t dme_attach_parts_f32(
+    nexlang_buffer *nodes, int64_t base_node_count,
+    nexlang_buffer *beams, int64_t base_beam_count,
+    nexlang_buffer *part_centers, nexlang_buffer *part_profiles,
+    int64_t part_count, nexlang_buffer *summary);
 DME_NEXLANG_API int64_t dme_apply_contact(
     nexlang_buffer *nodes, nexlang_buffer *velocities,
     int64_t node_count, nexlang_buffer *contacts,
