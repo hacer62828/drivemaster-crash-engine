@@ -49,7 +49,7 @@ def main() -> int:
     for index, value in enumerate(expected):
         assert close(output[index], value, tol=2e-5), (index, output[index], value)
 
-    # Automatically derive a 49-node / 132-record structure and four-node
+    # Automatically derive a 67-node / 190-record structure and four-node
     # deformation weights for an imported cuboid mesh.
     vertices_data = [
         -1.0, -0.5, -2.0,  1.0, -0.5, -2.0,
@@ -58,8 +58,8 @@ def main() -> int:
         -1.0,  0.5,  2.0,  1.0,  0.5,  2.0,
     ]
     vertices = (ctypes.c_float * len(vertices_data))(*vertices_data)
-    node_storage = ctypes.create_string_buffer(49 * 16)
-    beam_storage = ctypes.create_string_buffer(132 * 40)
+    node_storage = ctypes.create_string_buffer(67 * 16)
+    beam_storage = ctypes.create_string_buffer(190 * 40)
     map_storage = ctypes.create_string_buffer(8 * 32)
     summary = ctypes.create_string_buffer(8)
 
@@ -80,8 +80,8 @@ def main() -> int:
     assert status == 0, f"auto-rig returned {status}"
 
     node_count, beam_count = struct.unpack_from("<II", summary.raw)
-    assert node_count == 49, node_count
-    assert beam_count == 132, beam_count
+    assert node_count == 67, node_count
+    assert beam_count == 190, beam_count
 
     for beam_index in range(beam_count):
         node_a, node_b, rest_length = struct.unpack_from("<II f", beam_storage.raw, beam_index * 40)
@@ -159,7 +159,7 @@ def main() -> int:
         if flag == 2:
             generated_springs.append(struct.unpack_from("<II6f", record, 0))
     assert len(generated_springs) == 4, generated_springs
-    assert {spring[1] for spring in generated_springs} == {45, 46, 47, 48}
+    assert {spring[1] for spring in generated_springs} == {63, 64, 65, 66}
     assert all(spring[2] > 0.0 and spring[3] > 0.0 for spring in generated_springs)
 
     # Too-small spans must fail before any access or mutation.
@@ -296,7 +296,7 @@ def main() -> int:
     print("Fixed-step contact/gravity/beam world: passed")
     print("World preflight leaves invalid inputs unchanged: passed")
     print("f32 beam solver regression vector: passed")
-    print("Automatic 49-node / 132-record chassis-and-suspension rig: passed")
+    print("Automatic 67-node / 190-record chassis-and-suspension rig: passed")
     print("Four-node vertex deformation weights: passed")
     print("Generated vehicle graph solver pass: passed")
     print("Undersized buffer preflight: passed")
