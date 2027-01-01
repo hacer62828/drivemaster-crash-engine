@@ -15,13 +15,13 @@ Each vehicle is intended to be a graph:
 - Parts: doors, hood, trunk, bumper, mirrors, wheels and suspension assemblies attached to structural anchors.
 - Material profile: steel, aluminum, glass, rubber and reinforced members with different response parameters.
 
-The current experimental kernel uses packed caller-owned arrays to avoid waiting for first-class NexLang aggregate types. Its node record has xyz position and inverse mass (four f32 values, 16 bytes). Velocity is a separate xyz f32 array (12 bytes per node). Its beam record is 40 bytes and stores endpoint indices, rest/stiffness/yield/break/damage values, broken state and peak strain.
+The current experimental kernel uses packed caller-owned arrays. Its node record has xyz position and inverse mass (four f32 values, 16 bytes). Velocity is a separate xyz f32 array (12 bytes per node). Its beam record is 40 bytes and stores endpoint indices, rest/stiffness/yield/break/damage values, broken state and peak strain. Suspension records use the same stride with type flag 2 and spring rate, travel, max force and damping fields. Part records are added as an independent node plus a standard breakable beam using material-specific heuristic profiles.
 
 ## 3. Fixed-step solver boundary
 
-The current dme_step_world entry point executes one host-supplied step. The host supplies delta_seconds and a bounded beam iteration count. It rejects dt values outside (0, 0.1] and iteration counts outside 1..16. Contact count is bounded at 256 for each call.
+The dme_step_world entry point executes one host-supplied step. The host supplies delta_seconds and a bounded beam iteration count. It rejects dt values outside (0, 0.1] and iteration counts outside 1..16. Contact count is bounded at 256 for each call.
 
-This is not yet a full accumulator. A future host/world wrapper must accumulate frame time, advance a fixed simulation delta up to a bounded catch-up count, and expose snapshots for render interpolation. The game must use the same authoritative step clock once the GDExtension is connected.
+The DriveMaster component currently uses a 60 Hz host-side accumulator with a maximum of four catch-up steps. Snapshot interpolation and cross-vehicle/world scheduling remain future work.
 
 ## 4. Current world-step order
 
@@ -40,9 +40,9 @@ The kernel does not yet apply velocity damping/correction after position constra
 
 ## 5. Contact model
 
-A contact record contains point xyz, response normal xyz, relative contact velocity xyz, impulse magnitude and influence radius (11 float32 values, 44 bytes). Nodes are selected by distance to the contact point. The normal is normalized and the impulse is divided among affected dynamic nodes using squared linear distance falloff and inverse mass. A contact is ignored when its relative velocity is separating along the response normal.
+A contact record contains point xyz, response normal xyz, relative contact velocity xyz, impulse magnitude and influence radius (11 float32 values, 44 bytes). Nodes are selected by distance to the contact point. The normal is normalized and the normal impulse is divided among affected dynamic nodes using squared linear distance falloff and inverse mass. A contact is ignored when its relative velocity is separating along the response normal. A tangential impulse is also applied with a fixed Coulomb coefficient of 0.55; it is capped by both the normal impulse and the impulse needed to stop the measured tangential slip.
 
-DriveMaster already collects contact points, normals, relative contact-point velocities and impulse estimates from Godot's physics integration callback. Its GDScript bridge buffers these records but does not yet serialize them into the kernel ABI or call the shared library.
+DriveMaster collects contact points, normals, relative contact-point velocities and impulse estimates from Godot's physics integration callback. Its per-vehicle component serializes the 44-byte contact records and calls the NexLang world step through the GDExtension. The existing rigid-body collision response remains active; single-authority collision handling is not yet established.
 
 The current kernel accepts a contact buffer per world-step; contact IDs, body IDs and simulation time are still part of the future production ABI and need deduplication/ownership rules.
 
@@ -54,11 +54,11 @@ It does not yet model panels, part anchors, part detachment, suspension, tires, 
 
 ## 7. Automatic model rigging and rendering
 
-The .nexl auto-rig prototype accepts a format-neutral, root-local xyz float32 vertex cloud. It infers width/height/length axes from model bounds, generates a 5 × 3 × 3 (45-node) lattice, connects 128 longitudinal/lateral/vertical/diagonal beams, and writes four-nearest-node normalized influence weights for every visible vertex.
+The .nexl auto-rig prototype accepts a format-neutral, root-local xyz float32 vertex cloud. It infers width/height/length axes from model bounds, generates a 7 × 3 × 3 (63-node) lattice, appends four wheel hubs (67 nodes total), connects 186 longitudinal/lateral/vertical/diagonal beams and adds four spring-damper suspension links (190 base records total), and writes four-nearest-node normalized influence weights for every visible vertex.
 
 DriveMaster's importer prototype normalizes GLB/glTF, OBJ, ASCII/binary STL, ASCII PLY, and Godot-imported FBX/DAE/BLEND resources into a common vertex buffer. OBJ, STL and ASCII PLY are parsed directly. The imported-scene formats must be included in the Godot project and run through Godot's editor import pipeline first. The importer keeps per-surface bindings and can apply a supplied node-position buffer and influence map back to the original mesh coordinate system.
 
-This is a generic starting rig, not an actual vehicle frame reconstruction. It does not yet classify wheels, separate panels, glass, doors, material strengths, chassis rails or suspension. It also does not yet have a GDExtension to obtain the node buffers from the NexLang library in the running game. Mesh normals/tangents and high-frequency update performance still need a production implementation.
+This is a generic starting rig, not an actual vehicle frame reconstruction. The DriveMaster importer classifies wheel, glass, door, bumper and panel meshes and gives each a dedicated structural attachment node/beam using an inferred material profile. Wheel meshes are steered/spun visually from the vehicle velocity and steering input. Four contact spheres follow the wheel-hub nodes. Mesh normals are recalculated after deformation. The adapter and per-vehicle component exist in the game feature branch, but topology-aware chassis reconstruction, independent tire dynamics, deformation-aware collision hulls and high-frequency update performance remain future work.
 
 ## 8. Multiplayer and determinism
 
