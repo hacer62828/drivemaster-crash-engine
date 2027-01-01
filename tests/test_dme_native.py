@@ -441,6 +441,12 @@ def main() -> int:
     assert any(close(value, 0.48) for value in generated_stiffness), generated_stiffness
     assert any(close(value, 0.56) for value in generated_stiffness), generated_stiffness
     assert any(close(value, 0.74) for value in generated_stiffness), generated_stiffness
+    generated_inverse_masses = [
+        struct.unpack_from("<f", wheel_nodes.raw, node_index * 16 + 12)[0]
+        for node_index in range(63)
+    ]
+    assert any(close(value, 0.72) for value in generated_inverse_masses), generated_inverse_masses
+    assert any(close(value, 1.38) for value in generated_inverse_masses), generated_inverse_masses
 
     struct.pack_into("<12f", wheel_centers, 0,
                      -1.0, -0.4, 1.5, 1.0, -0.4, 1.5,
