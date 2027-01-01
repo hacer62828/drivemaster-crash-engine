@@ -85,4 +85,6 @@ Before game integration, add:
 
 ## Implementation status
 
-The production Nexlang solver runtime is not implemented yet. The code scaffold in `src/nexlang/soft_body.nex` is design-stage Nexlang source and cannot currently be compiled. The new oracle makes the expected behavior executable and testable while the Nexlang compiler gains the required systems-language features.
+The NexLang native solver runtime is now implemented in `src/nexlang/dme_engine.nexl` and `src/nexlang/modules/auto_rig.nexl`. It includes automatic 67-node / 192-beam chassis generation, wheel suspension and anti-roll constraints, contact impulse distribution, beam strain/damage/break state, detachable-part anchors, and post-constraint velocity reconciliation. The shared-library ABI is exercised by `tests/test_dme_native.py`.
+
+The current automatic rig remains a generic lattice inferred from model bounds. The latest wheel-fitting export replaces generic wheel-hub guesses with detected mesh centers and recalculates suspension and anti-roll rest lengths. It does not infer a real vehicle's exact chassis rails, materials, suspension geometry or collision topology. The reference solver remains a test oracle, not the production runtime.
