@@ -9,7 +9,7 @@ The nexlang-auto-deform branch contains a working first .nexl engine port and a 
 Verified code in this branch:
 - NexLang beam math, inverse-mass corrections and strain-based beam damage.
 - Bounded borrowed-buffer ABI and exported native functions from the newer NexLang compiler.
-- Batched beam constraints, localized contact impulses and a one-call gravity/contact/beam world step.
+- Batched beam constraints, localized contact impulses, a one-call gravity/contact/beam world step and post-constraint velocity reconciliation.
 - Generic automatic structure generation from raw mesh vertices: 45 nodes, 128 beams and a four-node normalized influence map for every vertex.
 - External native tests for the ABI and generated structure.
 
