@@ -54,6 +54,57 @@ when local entity create function "dme_auto_add_antiroll" inputs ("beams": buffe
     when local entity result returns (beam_index + 1)
 end function
 
+!! Apply automatic structural material zones. These are geometry-derived
+!! defaults, not a claim that the source mesh reveals real metallurgy.
+when local entity create function "dme_auto_apply_material_profiles" inputs ("nodes": bufferval, "beams": bufferval, "beam_count": number, "minimum_y": decimal, "height": decimal, "minimum_z": decimal, "length": decimal) returns number
+    when local entity create storage "material_beam_index" kind number value (0)
+    when local entity repeat action "assign_geometry_material_zones" during value "material_beam_index" less than beam_count
+        when local entity readu32 "beams" at (material_beam_index * 40 + 32) result stores into "material_beam_kind"
+        when local entity check value "material_beam_kind" equals 0 then
+            when local entity readu32 "beams" at (material_beam_index * 40) result stores into "material_node_a"
+            when local entity readu32 "beams" at (material_beam_index * 40 + 4) result stores into "material_node_b"
+            when local entity readf32 "nodes" at (material_node_a * 16 + 4) result stores into "material_ay"
+            when local entity readf32 "nodes" at (material_node_b * 16 + 4) result stores into "material_by"
+            when local entity readf32 "nodes" at (material_node_a * 16 + 8) result stores into "material_az"
+            when local entity readf32 "nodes" at (material_node_b * 16 + 8) result stores into "material_bz"
+            when local entity start action "calculate" active math result stores (((material_ay + material_by) * 0.5 - minimum_y) / height) into "normalized_height"
+            when local entity start action "calculate" active math result stores (((material_az + material_bz) * 0.5 - minimum_z) / length) into "normalized_length"
+
+            when local entity writef32 "beams" at (material_beam_index * 40 + 12) value (0.74)
+            when local entity writef32 "beams" at (material_beam_index * 40 + 16) value (0.07)
+            when local entity writef32 "beams" at (material_beam_index * 40 + 20) value (0.30)
+            when local entity writef32 "beams" at (material_beam_index * 40 + 24) value (1.5)
+
+            !! Front and rear crumple zones are more compliant and accumulate
+            !! damage sooner than the central passenger-cell approximation.
+            when local entity check value "normalized_length" less than 0.18 then
+                when local entity writef32 "beams" at (material_beam_index * 40 + 12) value (0.48)
+                when local entity writef32 "beams" at (material_beam_index * 40 + 16) value (0.035)
+                when local entity writef32 "beams" at (material_beam_index * 40 + 20) value (0.16)
+                when local entity writef32 "beams" at (material_beam_index * 40 + 24) value (2.4)
+            otherwise
+                when local entity check value "normalized_length" greater than 0.82 then
+                    when local entity writef32 "beams" at (material_beam_index * 40 + 12) value (0.48)
+                    when local entity writef32 "beams" at (material_beam_index * 40 + 16) value (0.035)
+                    when local entity writef32 "beams" at (material_beam_index * 40 + 20) value (0.16)
+                    when local entity writef32 "beams" at (material_beam_index * 40 + 24) value (2.4)
+                otherwise
+                    !! Upper structure is lighter and more compliant than the
+                    !! lower floor/rail lattice.
+                    when local entity check value "normalized_height" greater than 0.68 then
+                        when local entity writef32 "beams" at (material_beam_index * 40 + 12) value (0.56)
+                        when local entity writef32 "beams" at (material_beam_index * 40 + 16) value (0.045)
+                        when local entity writef32 "beams" at (material_beam_index * 40 + 20) value (0.20)
+                        when local entity writef32 "beams" at (material_beam_index * 40 + 24) value (2.0)
+                    end condition
+                end condition
+            end condition
+        end condition
+        when local entity change storage "material_beam_index" value (material_beam_index + 1)
+    end repetition
+    when local entity result returns (beam_count)
+end function
+
 when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferval, "vertex_count": number, "nodes": bufferval, "beams": bufferval, "vertex_map": bufferval, "summary": bufferval) returns number
     when local entity countbuf "vertices" result stores into "vertex_bytes"
     when local entity countbuf "nodes" result stores into "node_bytes"
@@ -205,6 +256,8 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
     when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 61, 66, 180, 24, 0.32, 6500) result stores into "beam_index"
     when local entity start function "dme_auto_add_antiroll" with values (beams, beam_index, 63, 64, 950, 18, 3200) result stores into "beam_index"
     when local entity start function "dme_auto_add_antiroll" with values (beams, beam_index, 65, 66, 950, 18, 3200) result stores into "beam_index"
+
+    when local entity start function "dme_auto_apply_material_profiles" with values (nodes, beams, beam_index, min_y, height, min_z, length) result stores into "profiled_beams"
 
     when local entity create storage "map_vertex_index" kind number value (0)
     when local entity repeat action "map_mesh_vertices" during value "map_vertex_index" less than vertex_count
