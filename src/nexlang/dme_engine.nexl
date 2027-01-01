@@ -183,6 +183,9 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
     when local entity check value "node_count" less than 0 then
         when local entity result returns (-1)
     end condition
+    when local entity check value "node_count" greater than 100000 then
+        when local entity result returns (-1)
+    end condition
     when local entity check value "node_bytes" less than (node_count * 16) then
         when local entity result returns (-2)
     end condition
@@ -289,6 +292,18 @@ when local entity export function "dme_step_world_f32" inputs ("nodes": bufferva
     when local entity check value "contact_count" greater than 256 then
         when local entity result returns (-4)
     end condition
+    when local entity check value "node_count" greater than 100000 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "beam_count" greater than 200000 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "iterations" less than 1 then
+        when local entity result returns (-4)
+    end condition
+    when local entity check value "iterations" greater than 16 then
+        when local entity result returns (-4)
+    end condition
     when local entity check value "delta_seconds" less than or equal to 0 then
         when local entity result returns (-5)
     end condition
@@ -308,11 +323,32 @@ when local entity export function "dme_step_world_f32" inputs ("nodes": bufferva
         when local entity result returns (-2)
     end condition
 
+    when local entity create storage "node_preflight_index" kind number value (0)
+    when local entity repeat action "validate_node_state" during value "node_preflight_index" less than node_count
+        when local entity readf32 "nodes" at (node_preflight_index * 16) result stores into "preflight_x"
+        when local entity readf32 "nodes" at (node_preflight_index * 16 + 4) result stores into "preflight_y"
+        when local entity readf32 "nodes" at (node_preflight_index * 16 + 8) result stores into "preflight_z"
+        when local entity readf32 "nodes" at (node_preflight_index * 16 + 12) result stores into "preflight_inverse_mass"
+        when local entity readf32 "velocities" at (node_preflight_index * 12) result stores into "preflight_vx"
+        when local entity readf32 "velocities" at (node_preflight_index * 12 + 4) result stores into "preflight_vy"
+        when local entity readf32 "velocities" at (node_preflight_index * 12 + 8) result stores into "preflight_vz"
+        when local entity check value "preflight_inverse_mass" less than 0 then
+            when local entity result returns (-8)
+        end condition
+        when local entity change storage "node_preflight_index" value (node_preflight_index + 1)
+    end repetition
+
     when local entity create storage "contact_index" kind number value (0)
     when local entity repeat action "validate_contacts" during value "contact_index" less than contact_count
+        when local entity readf32 "contacts" at (contact_index * 44) result stores into "point_x"
+        when local entity readf32 "contacts" at (contact_index * 44 + 4) result stores into "point_y"
+        when local entity readf32 "contacts" at (contact_index * 44 + 8) result stores into "point_z"
         when local entity readf32 "contacts" at (contact_index * 44 + 12) result stores into "normal_x"
         when local entity readf32 "contacts" at (contact_index * 44 + 16) result stores into "normal_y"
         when local entity readf32 "contacts" at (contact_index * 44 + 20) result stores into "normal_z"
+        when local entity readf32 "contacts" at (contact_index * 44 + 24) result stores into "relative_x"
+        when local entity readf32 "contacts" at (contact_index * 44 + 28) result stores into "relative_y"
+        when local entity readf32 "contacts" at (contact_index * 44 + 32) result stores into "relative_z"
         when local entity readf32 "contacts" at (contact_index * 44 + 36) result stores into "impulse"
         when local entity readf32 "contacts" at (contact_index * 44 + 40) result stores into "radius"
         when local entity start function "dme_vec3_length" with values (normal_x, normal_y, normal_z) result stores into "normal_length"
