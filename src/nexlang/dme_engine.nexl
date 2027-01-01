@@ -328,10 +328,34 @@ when local entity export function "dme_step_world_f32" inputs ("nodes": bufferva
         when local entity change storage "contact_index" value (contact_index + 1)
     end repetition
 
-    when local entity start function "dme_solve_beam_batch" with values (nodes, node_count, beams, beam_count, delta_seconds, iterations) result stores into "preflight"
-    when local entity check value "preflight" less than 0 then
-        when local entity result returns (preflight)
+    when local entity check value "node_count" greater than 100000 then
+        when local entity result returns (-1)
     end condition
+    when local entity check value "beam_count" greater than 200000 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "iterations" less than 1 then
+        when local entity result returns (-4)
+    end condition
+    when local entity check value "iterations" greater than 16 then
+        when local entity result returns (-4)
+    end condition
+    when local entity create storage "beam_validation_index" kind number value (0)
+    when local entity repeat action "preflight_world_beams" during value "beam_validation_index" less than beam_count
+        when local entity readu32 "beams" at (beam_validation_index * 40) result stores into "beam_node_a"
+        when local entity readu32 "beams" at (beam_validation_index * 40 + 4) result stores into "beam_node_b"
+        when local entity readf32 "beams" at (beam_validation_index * 40 + 8) result stores into "beam_rest"
+        when local entity check value "beam_node_a" greater than or equal to "node_count" then
+            when local entity result returns (-2)
+        end condition
+        when local entity check value "beam_node_b" greater than or equal to "node_count" then
+            when local entity result returns (-2)
+        end condition
+        when local entity check value "beam_rest" less than or equal to 0.000001 then
+            when local entity result returns (-3)
+        end condition
+        when local entity change storage "beam_validation_index" value (beam_validation_index + 1)
+    end repetition
 
     when local entity change storage "contact_index" value (0)
     when local entity repeat action "apply_all_contacts" during value "contact_index" less than contact_count
