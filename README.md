@@ -4,16 +4,18 @@ An independent NexLang vehicle-structure and deformation engine for DriveMaster.
 
 ## Current branch status
 
-The nexlang-auto-deform branch contains a working first .nexl engine port and a native shared-library test path. This is an experimental solver slice, not a finished production engine. It does not yet deform cars inside DriveMaster because there is no compiled Godot GDExtension or live game connection.
+The nexlang-auto-deform branch contains an experimental .nexl solver and a Linux shared-library build. The matching DriveMaster feature branch contains a Godot 4.3 GDExtension and a per-vehicle component that calls the NexLang library. This is a working integration prototype, not a finished production engine or BeamNG-equivalent simulation.
 
 Verified code in this branch:
 - NexLang beam math, inverse-mass corrections and strain-based beam damage.
 - Bounded borrowed-buffer ABI and exported native functions from the newer NexLang compiler.
-- Batched beam constraints, localized contact impulses, a one-call gravity/contact/beam world step and post-constraint velocity reconciliation.
-- Generic automatic structure generation from raw mesh vertices: 45 nodes, 128 beams and a four-node normalized influence map for every vertex.
-- External native tests for the ABI and generated structure.
+- Batched beam constraints, localized contact impulses with Coulomb-limited tangential friction, a fixed-step world function and post-constraint velocity reconciliation.
+- A seven-section automatic structure: 63 lattice nodes, four wheel-hub nodes, 186 chassis beams and four spring-damper suspension links (67 nodes / 190 beam records).
+- Four-node normalized vertex influence maps, plus per-mesh part anchors with material-scaled breakable beams.
+- External native tests for ABI bounds, suspension, contact friction, auto-rig generation and part attachment breakage.
+- A thin Godot GDExtension adapter is built in the DriveMaster feature branch; the physics solver remains in NexLang.
 
-The auto-rig is currently a generic bounding-box lattice. It is not yet a full reconstruction of a vehicle chassis and does not infer suspension, wheel hubs, material profiles, separate panels or detachable parts. BeamNG-level fidelity is a long-term target, not a claim about this prototype.
+The auto-rig remains a generic bounding-box lattice, not a topology-aware reconstruction of real frame rails. Suspension is represented by four spring-damper links to wheel hubs; classified wheels, doors, glass, bumpers and panels receive independent attachment nodes and material-tuned breakable beams. Those profiles are currently heuristic defaults, not measured per-car engineering data. Wheels do not yet have a full tire, drivetrain, steering rack or independent tire-contact solver. BeamNG-level fidelity is a long-term target, not a claim about this prototype.
 
 ## Repositories
 
@@ -41,6 +43,6 @@ The GitHub Actions workflow builds the NexLang frontend, runs its tests, compile
 
 See docs/nexlang-0.3-kernel.md, docs/architecture.md, docs/integration-api.md and docs/roadmap.md.
 
-## Current gaps before in-game deformation
+## Remaining work
 
-The production vehicle/world ABI, fixed-step accumulator, damping and velocity correction, contact deduplication, stable snapshots/events, wheel/suspension/part structures, a native GDExtension adapter and multi-platform runtime builds remain unfinished. The library currently has Linux x86-64 CI coverage only.
+Contact-ID deduplication, stable snapshots/events, topology-aware chassis reconstruction, tire friction/rotation as an independent wheel system, drivetrain and steering-rack simulation, deformation-aware collision hulls, solver profiling and target-specific Windows/Android builds remain unfinished. The GDExtension and native runtime are currently verified on Linux x86-64 only. The normal rigid-body response is still active, so a full single-authority collision response has not yet been established.
