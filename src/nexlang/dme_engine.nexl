@@ -242,5 +242,128 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
         end condition
         when local entity change storage "scan_index" value (scan_index + 1)
     end repetition
-    when local local
+    when local entity check value "weight_sum" less than or equal to 0.000001 then
+        when local entity result returns (0)
+    end condition
+
+    when local entity create storage "apply_index" kind number value (0)
+    when local entity create storage "affected_count" kind number value (0)
+    when local entity repeat action "apply_contact_impulse" during value "apply_index" less than node_count
+        when local entity readf32 "nodes" at (apply_index * 16) result stores into "node_x"
+        when local entity readf32 "nodes" at (apply_index * 16 + 4) result stores into "node_y"
+        when local entity readf32 "nodes" at (apply_index * 16 + 8) result stores into "node_z"
+        when local entity readf32 "nodes" at (apply_index * 16 + 12) result stores into "inverse_mass"
+        when local entity start function "dme_vec3_length" with values (node_x - point_x, node_y - point_y, node_z - point_z) result stores into "distance"
+        when local entity check value "distance" less than "radius" then
+            when local entity check value "inverse_mass" greater than 0 then
+                when local entity start action "calculate" active math result stores (1 - distance / radius) into "falloff"
+                when local entity start action "calculate" active math result stores (falloff * falloff / weight_sum * impulse * inverse_mass) into "velocity_scale"
+                when local entity readf32 "velocities" at (apply_index * 12) result stores into "velocity_x"
+                when local entity readf32 "velocities" at (apply_index * 12 + 4) result stores into "velocity_y"
+                when local entity readf32 "velocities" at (apply_index * 12 + 8) result stores into "velocity_z"
+                when local entity writef32 "velocities" at (apply_index * 12) value (velocity_x + normal_x * velocity_scale)
+                when local entity writef32 "velocities" at (apply_index * 12 + 4) value (velocity_y + normal_y * velocity_scale)
+                when local entity writef32 "velocities" at (apply_index * 12 + 8) value (velocity_z + normal_z * velocity_scale)
+                when local entity change storage "affected_count" value (affected_count + 1)
+            end condition
+        end condition
+        when local entity change storage "apply_index" value (apply_index + 1)
+    end repetition
+    when local entity result returns (affected_count)
+end function
+
+when local entity export function "dme_step_world_f32" inputs ("nodes": bufferval, "velocities": bufferval, "node_count": number, "beams": bufferval, "beam_count": number, "contacts": bufferval, "contact_count": number, "delta_seconds": decimal, "iterations": number, "gravity_x": decimal, "gravity_y": decimal, "gravity_z": decimal) returns number
+    when local entity countbuf "nodes" result stores into "node_bytes"
+    when local entity countbuf "velocities" result stores into "velocity_bytes"
+    when local entity countbuf "beams" result stores into "beam_bytes"
+    when local entity countbuf "contacts" result stores into "contact_bytes"
+    when local entity check value "node_count" less than 0 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "beam_count" less than 0 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "contact_count" less than 0 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "contact_count" greater than 256 then
+        when local entity result returns (-4)
+    end condition
+    when local entity check value "delta_seconds" less than or equal to 0 then
+        when local entity result returns (-5)
+    end condition
+    when local entity check value "delta_seconds" greater than 0.1 then
+        when local entity result returns (-5)
+    end condition
+    when local entity check value "contact_bytes" less than (contact_count * 44) then
+        when local entity result returns (-2)
+    end condition
+    when local entity check value "velocity_bytes" less than (node_count * 12) then
+        when local entity result returns (-2)
+    end condition
+    when local entity check value "node_bytes" less than (node_count * 16) then
+        when local entity result returns (-2)
+    end condition
+    when local entity check value "beam_bytes" less than (beam_count * 40) then
+        when local entity result returns (-2)
+    end condition
+
+    when local entity create storage "contact_index" kind number value (0)
+    when local entity repeat action "validate_contacts" during value "contact_index" less than contact_count
+        when local entity readf32 "contacts" at (contact_index * 44 + 12) result stores into "normal_x"
+        when local entity readf32 "contacts" at (contact_index * 44 + 16) result stores into "normal_y"
+        when local entity readf32 "contacts" at (contact_index * 44 + 20) result stores into "normal_z"
+        when local entity readf32 "contacts" at (contact_index * 44 + 36) result stores into "impulse"
+        when local entity readf32 "contacts" at (contact_index * 44 + 40) result stores into "radius"
+        when local entity start function "dme_vec3_length" with values (normal_x, normal_y, normal_z) result stores into "normal_length"
+        when local entity check value "impulse" less than 0 then
+            when local entity result returns (-6)
+        end condition
+        when local entity check value "radius" less than or equal to 0.000001 then
+            when local entity result returns (-6)
+        end condition
+        when local entity check value "normal_length" less than or equal to 0.000001 then
+            when local entity result returns (-7)
+        end condition
+        when local entity change storage "contact_index" value (contact_index + 1)
+    end repetition
+
+    when local entity start function "dme_solve_beam_batch" with values (nodes, node_count, beams, beam_count, delta_seconds, iterations) result stores into "preflight"
+    when local entity check value "preflight" less than 0 then
+        when local entity result returns (preflight)
+    end condition
+
+    when local entity change storage "contact_index" value (0)
+    when local entity repeat action "apply_all_contacts" during value "contact_index" less than contact_count
+        when local entity start function "dme_apply_contact" with values (nodes, velocities, node_count, contacts, contact_index * 44) result stores into "contact_result"
+        when local entity check value "contact_result" less than 0 then
+            when local entity result returns (contact_result)
+        end condition
+        when local entity change storage "contact_index" value (contact_index + 1)
+    end repetition
+
+    when local entity create storage "node_index" kind number value (0)
+    when local entity repeat action "integrate_gravity_and_velocity" during value "node_index" less than node_count
+        when local entity readf32 "nodes" at (node_index * 16 + 12) result stores into "inverse_mass"
+        when local entity check value "inverse_mass" greater than 0 then
+            when local entity readf32 "velocities" at (node_index * 12) result stores into "vx"
+            when local entity readf32 "velocities" at (node_index * 12 + 4) result stores into "vy"
+            when local entity readf32 "velocities" at (node_index * 12 + 8) result stores into "vz"
+            when local entity start action "calculate" active math result stores (vx + gravity_x * delta_seconds) into "next_vx"
+            when local entity start action "calculate" active math result stores (vy + gravity_y * delta_seconds) into "next_vy"
+            when local entity start action "calculate" active math result stores (vz + gravity_z * delta_seconds) into "next_vz"
+            when local entity writef32 "velocities" at (node_index * 12) value (next_vx)
+            when local entity writef32 "velocities" at (node_index * 12 + 4) value (next_vy)
+            when local entity writef32 "velocities" at (node_index * 12 + 8) value (next_vz)
+            when local entity readf32 "nodes" at (node_index * 16) result stores into "px"
+            when local entity readf32 "nodes" at (node_index * 16 + 4) result stores into "py"
+            when local entity readf32 "nodes" at (node_index * 16 + 8) result stores into "pz"
+            when local entity writef32 "nodes" at (node_index * 16) value (px + next_vx * delta_seconds)
+            when local entity writef32 "nodes" at (node_index * 16 + 4) value (py + next_vy * delta_seconds)
+            when local entity writef32 "nodes" at (node_index * 16 + 8) value (pz + next_vz * delta_seconds)
+        end condition
+        when local entity change storage "node_index" value (node_index + 1)
+    end repetition
+    when local entity start function "dme_solve_beam_batch" with values (nodes, node_count, beams, beam_count, delta_seconds, iterations) result stores into "solved_beams"
+    when local entity result returns (solved_beams)
 end function
