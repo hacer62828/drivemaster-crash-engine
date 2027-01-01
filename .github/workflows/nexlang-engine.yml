@@ -16,6 +16,10 @@ on:
       - ".github/workflows/nexlang-engine.yml"
   workflow_dispatch:
 
+concurrency:
+  group: nexlang-crash-engine-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   engine:
     runs-on: ubuntu-latest
