@@ -656,7 +656,6 @@ when local entity export function "dme_solve_anti_roll_f32" inputs ("nodes": buf
             when local entity check value "right_inverse_mass" less than 0 then
                 when local entity result returns (-8)
             end condition
-            when local entity change storage "antiroll_count" value (antiroll_count + 1)
         end condition
         when local entity change storage "antiroll_validate_index" value (antiroll_validate_index + 1)
     end repetition
