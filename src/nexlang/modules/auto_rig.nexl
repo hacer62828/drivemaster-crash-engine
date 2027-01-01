@@ -54,19 +54,19 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
         when local entity result returns (-1)
     end condition
     when local entity check value "vertex_bytes" less than (vertex_count * 12) then
-        when local entity result returns (-11)
+        when local entity result returns (-2)
     end condition
     when local entity check value "node_bytes" less than 1072 then
-        when local entity result returns (-12)
+        when local entity result returns (-2)
     end condition
     when local entity check value "beam_bytes" less than 7600 then
-        when local entity result returns (-13)
+        when local entity result returns (-2)
     end condition
     when local entity check value "map_bytes" less than (vertex_count * 32) then
-        when local entity result returns (-14)
+        when local entity result returns (-2)
     end condition
     when local entity check value "summary_bytes" less than 8 then
-        when local entity result returns (-15)
+        when local entity result returns (-2)
     end condition
 
     when local entity readf32 "vertices" at (0) result stores into "min_x"
