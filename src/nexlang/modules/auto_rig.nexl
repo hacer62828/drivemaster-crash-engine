@@ -288,3 +288,66 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
     when local entity writeu32 "summary" at (4) value (beam_index)
     when local entity result returns (0)
 end function
+
+
+!! Replaces the generic bounding-box wheel hub guesses with centers detected
+!! from the imported vehicle's actual wheel meshes. Suspension and anti-roll
+!! rest lengths are rebuilt from those fitted hubs in NexLang.
+when local entity export function "dme_fit_wheel_hubs_f32" inputs ("nodes": bufferval, "beams": bufferval, "wheel_centers": bufferval) returns number
+    when local entity countbuf "nodes" result stores into "node_bytes"
+    when local entity countbuf "beams" result stores into "beam_bytes"
+    when local entity countbuf "wheel_centers" result stores into "center_bytes"
+    when local entity check value "node_bytes" less than 1072 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "beam_bytes" less than 7680 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "center_bytes" less than 48 then
+        when local entity result returns (-1)
+    end condition
+
+    when local entity create storage "wheel_index" kind number value (0)
+    when local entity repeat action "fit_detected_wheel_hubs" during value "wheel_index" less than 4
+        when local entity readf32 "wheel_centers" at (wheel_index * 12) result stores into "wheel_x"
+        when local entity readf32 "wheel_centers" at (wheel_index * 12 + 4) result stores into "wheel_y"
+        when local entity readf32 "wheel_centers" at (wheel_index * 12 + 8) result stores into "wheel_z"
+        when local entity writef32 "nodes" at ((63 + wheel_index) * 16) value (wheel_x)
+        when local entity writef32 "nodes" at ((63 + wheel_index) * 16 + 4) value (wheel_y)
+        when local entity writef32 "nodes" at ((63 + wheel_index) * 16 + 8) value (wheel_z)
+        when local entity writef32 "nodes" at ((63 + wheel_index) * 16 + 12) value (1)
+        when local entity change storage "wheel_index" value (wheel_index + 1)
+    end repetition
+
+    when local entity create storage "beam_index" kind number value (0)
+    when local entity repeat action "rebuild_wheel_constraint_lengths" during value "beam_index" less than 192
+        when local entity readu32 "beams" at (beam_index * 40 + 32) result stores into "beam_kind"
+        when local entity check value "beam_kind" equals 2 then
+            when local entity readu32 "beams" at (beam_index * 40) result stores into "node_a"
+            when local entity readu32 "beams" at (beam_index * 40 + 4) result stores into "node_b"
+            when local entity readf32 "nodes" at (node_a * 16) result stores into "ax"
+            when local entity readf32 "nodes" at (node_a * 16 + 4) result stores into "ay"
+            when local entity readf32 "nodes" at (node_a * 16 + 8) result stores into "az"
+            when local entity readf32 "nodes" at (node_b * 16) result stores into "bx"
+            when local entity readf32 "nodes" at (node_b * 16 + 4) result stores into "by"
+            when local entity readf32 "nodes" at (node_b * 16 + 8) result stores into "bz"
+            when local entity start function "dme_vec3_length" with values (bx - ax, by - ay, bz - az) result stores into "rest_length"
+            when local entity writef32 "beams" at (beam_index * 40 + 8) value (rest_length)
+        otherwise
+            when local entity check value "beam_kind" equals 3 then
+                when local entity readu32 "beams" at (beam_index * 40) result stores into "node_a"
+                when local entity readu32 "beams" at (beam_index * 40 + 4) result stores into "node_b"
+                when local entity readf32 "nodes" at (node_a * 16) result stores into "ax"
+                when local entity readf32 "nodes" at (node_a * 16 + 4) result stores into "ay"
+                when local entity readf32 "nodes" at (node_a * 16 + 8) result stores into "az"
+                when local entity readf32 "nodes" at (node_b * 16) result stores into "bx"
+                when local entity readf32 "nodes" at (node_b * 16 + 4) result stores into "by"
+                when local entity readf32 "nodes" at (node_b * 16 + 8) result stores into "bz"
+                when local entity start function "dme_vec3_length" with values (bx - ax, by - ay, bz - az) result stores into "rest_length"
+                when local entity writef32 "beams" at (beam_index * 40 + 8) value (rest_length)
+            end condition
+        end condition
+        when local entity change storage "beam_index" value (beam_index + 1)
+    end repetition
+    when local entity result returns (4)
+end function
