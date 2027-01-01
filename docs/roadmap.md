@@ -28,12 +28,14 @@
 - [x] Implement lexical scopes, shadowing, short-circuit boolean operators, break and continue.
 - [x] Implement unsafe pointer-buffer access for 64/32-bit integers, f32/f64 and pointers.
 - [x] Emit Linux x86-64 executables and limited ELF shared libraries with exported functions.
-- [ ] Implement native strings/byte buffers, structs, arrays/slices and field/index access in NexLang.
+- [x] Add bounded borrowed byte spans and typed f32/f64/u32/i64 access in the NexLang frontend (limited to an experimental ABI).
 - [ ] Define and implement ownership/borrowing and complete memory semantics.
 - [ ] Implement module loading, imports, visibility and diagnostics.
 - [ ] Implement typed NexIR, verifier and optimizer in NexLang.
 - [ ] Implement lexer, parser, semantic analysis, VM, native code generation and artifact writers in NexLang source.
+- [x] Add fixed-width exported scalar/buffer C ABI wrappers and native shared-library output for the supported signature subset.
 - [ ] Implement complete C ABI layouts/calling conventions, relocatable objects and general linking.
+- [x] Add native shared-library ABI tests that load exported .nexl symbols and check bounds handling.
 - [ ] Add compiler, VM, ABI and cross-target conformance tests.
 - [ ] Bootstrap the first compiler, compile it with itself, and verify reproducible self-hosting.
 - [ ] Move normal builds off the temporary Python Stage 0 seed.
@@ -51,11 +53,15 @@
 - [ ] Implement velocity damping and constraint velocity correction.
 - [ ] Implement contact-ID deduplication across frames/vehicles.
 - [ ] Implement snapshots and beam/contact event buffers.
-- [ ] Run every fixture in tests/solver_contract.json against the native solver.
+- [ ] Run every fixture in tests/solver_contract.json against the new .nexl solver.
 - [ ] Add deterministic replay, high-load and long-duration stress tests.
 
 ## Phase 3 — vehicle systems
 
+- [x] Generate a generic 45-node/128-beam structure from imported vertex bounds with no per-car script.
+- [x] Generate a normalized four-node influence map for each visible vertex.
+- [ ] Replace the coarse bounding-box lattice with component/topology-aware chassis reconstruction.
+- [ ] Detect wheels, hubs, steering, suspension and separate parts from model structure.
 - [ ] Implement panel groups and visual deformation mappings.
 - [ ] Implement part anchors, attachment constraints and safe rigid-body handoff.
 - [ ] Implement suspension and wheel structures.
