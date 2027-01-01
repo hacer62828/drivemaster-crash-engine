@@ -230,6 +230,29 @@ def main() -> int:
     assert bytes(invalid_nodes) == before_nodes
     assert bytes(invalid_velocity) == before_velocity
 
+    # Position correction must update node velocities after constraints.
+    lib.dme_reconcile_velocity_f32.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64, ctypes.c_double, ctypes.c_double,
+    ]
+    lib.dme_reconcile_velocity_f32.restype = ctypes.c_int64
+    old_nodes = ctypes.create_string_buffer(32)
+    new_nodes = ctypes.create_string_buffer(32)
+    reconciled_velocities = ctypes.create_string_buffer(24)
+    struct.pack_into("<8f", old_nodes, 0,
+                     0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+    struct.pack_into("<8f", new_nodes, 0,
+                     1.0, 2.0, -1.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+    assert lib.dme_reconcile_velocity_f32(
+        ctypes.byref(span(old_nodes)), ctypes.byref(span(new_nodes)),
+        ctypes.byref(span(reconciled_velocities)), 2, 0.5, 0.9,
+    ) == 2
+    reconciled = struct.unpack_from("<6f", reconciled_velocities.raw)
+    assert close(reconciled[0], 1.8)
+    assert close(reconciled[1], 3.6)
+    assert close(reconciled[2], -1.8)
+    assert reconciled[3:] == (0.0, 0.0, 0.0)
+
     print("NexLang engine ABI exports: passed")
     print("Localized contact impulse: passed")
     print("Fixed-step contact/gravity/beam world: passed")
