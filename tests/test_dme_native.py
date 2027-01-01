@@ -49,7 +49,7 @@ def main() -> int:
     for index, value in enumerate(expected):
         assert close(output[index], value, tol=2e-5), (index, output[index], value)
 
-    # Automatically derive a 67-node / 190-record structure and four-node
+    # Automatically derive a 67-node / 192-record structure and four-node
     # deformation weights for an imported cuboid mesh.
     vertices_data = [
         -1.0, -0.5, -2.0,  1.0, -0.5, -2.0,
@@ -59,7 +59,7 @@ def main() -> int:
     ]
     vertices = (ctypes.c_float * len(vertices_data))(*vertices_data)
     node_storage = ctypes.create_string_buffer(67 * 16)
-    beam_storage = ctypes.create_string_buffer(190 * 40)
+    beam_storage = ctypes.create_string_buffer(192 * 40)
     map_storage = ctypes.create_string_buffer(8 * 32)
     summary = ctypes.create_string_buffer(8)
 
@@ -81,7 +81,7 @@ def main() -> int:
 
     node_count, beam_count = struct.unpack_from("<II", summary.raw)
     assert node_count == 67, node_count
-    assert beam_count == 190, beam_count
+    assert beam_count == 192, beam_count
 
     for beam_index in range(beam_count):
         node_a, node_b, rest_length = struct.unpack_from("<II f", beam_storage.raw, beam_index * 40)
@@ -95,6 +95,42 @@ def main() -> int:
         assert all(node_id < node_count for node_id in ids)
         assert all(weight >= 0.0 for weight in weights)
         assert close(sum(weights), 1.0, tol=2e-4), (vertex_index, weights)
+
+    antiroll_records = []
+    for beam_index in range(beam_count):
+        record = beam_storage.raw[beam_index * 40:(beam_index + 1) * 40]
+        flag = struct.unpack_from("<I", record, 32)[0]
+        if flag == 3:
+            antiroll_records.append(struct.unpack_from("<II6f", record, 0))
+    assert len(antiroll_records) == 2, antiroll_records
+    assert {(record[0], record[1]) for record in antiroll_records} == {(63, 64), (65, 66)}
+    assert all(record[3] > 0.0 and record[4] > 0.0 for record in antiroll_records)
+
+    lib.dme_solve_anti_roll_f32.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+        ctypes.c_int64, ctypes.POINTER(NexLangBuffer), ctypes.c_int64, ctypes.c_double,
+    ]
+    lib.dme_solve_anti_roll_f32.restype = ctypes.c_int64
+    antiroll_nodes = ctypes.create_string_buffer(32)
+    struct.pack_into("<8f", antiroll_nodes, 0,
+                     0.0, -0.2, 0.0, 1.0,
+                     0.0, 0.0, 0.0, 1.0)
+    antiroll_velocities = ctypes.create_string_buffer(24)
+    antiroll_beam = ctypes.create_string_buffer(40)
+    struct.pack_into("<II6fIf", antiroll_beam, 0,
+                     0, 1, 1.0, 950.0, 0.25, 3200.0, 18.0, 0.0, 3, 0.0)
+    antiroll_count = lib.dme_solve_anti_roll_f32(
+        ctypes.byref(span(antiroll_nodes)),
+        ctypes.byref(span(antiroll_velocities)),
+        2,
+        ctypes.byref(span(antiroll_beam)),
+        1,
+        1.0 / 60.0,
+    )
+    assert antiroll_count == 1, antiroll_count
+    antiroll_velocity_values = struct.unpack_from("<6f", antiroll_velocities.raw)
+    assert antiroll_velocity_values[1] > 0.0, antiroll_velocity_values
+    assert antiroll_velocity_values[4] < 0.0, antiroll_velocity_values
 
     lib.dme_solve_beam_batch.argtypes = [
         ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
@@ -112,9 +148,9 @@ def main() -> int:
     ]
     lib.dme_attach_parts_f32.restype = ctypes.c_int64
     extended_nodes = ctypes.create_string_buffer(70 * 16)
-    extended_beams = ctypes.create_string_buffer(193 * 40)
+    extended_beams = ctypes.create_string_buffer(195 * 40)
     ctypes.memmove(extended_nodes, node_storage, 67 * 16)
-    ctypes.memmove(extended_beams, beam_storage, 190 * 40)
+    ctypes.memmove(extended_beams, beam_storage, 192 * 40)
     part_center_values = (ctypes.c_float * 9)(
         0.9, 0.0, 0.0,      # door
         0.0, 0.6, 0.0,      # glass
@@ -128,7 +164,7 @@ def main() -> int:
     part_summary = ctypes.create_string_buffer(8)
     attached_parts = lib.dme_attach_parts_f32(
         ctypes.byref(span(extended_nodes)), 67,
-        ctypes.byref(span(extended_beams)), 190,
+        ctypes.byref(span(extended_beams)), 192,
         ctypes.byref(span(part_center_values)),
         ctypes.byref(span(part_profile_values)),
         3,
@@ -137,14 +173,14 @@ def main() -> int:
     assert attached_parts == 3, attached_parts
     expanded_node_count, expanded_beam_count = struct.unpack_from("<II", part_summary.raw)
     assert expanded_node_count == 70, expanded_node_count
-    assert expanded_beam_count == 193, expanded_beam_count
+    assert expanded_beam_count == 195, expanded_beam_count
     for part_index in range(3):
-        node_a, node_b, rest = struct.unpack_from("<II f", extended_beams.raw, (190 + part_index) * 40)
+        node_a, node_b, rest = struct.unpack_from("<II f", extended_beams.raw, (192 + part_index) * 40)
         assert node_a < 67, node_a
         assert node_b == 67 + part_index, node_b
         assert rest > 0.0001, rest
-        assert struct.unpack_from("<I", extended_beams.raw, (190 + part_index) * 40 + 32)[0] == 0
-        assert struct.unpack_from("<f", extended_beams.raw, (190 + part_index) * 40 + 20)[0] > 0
+        assert struct.unpack_from("<I", extended_beams.raw, (192 + part_index) * 40 + 32)[0] == 0
+        assert struct.unpack_from("<f", extended_beams.raw, (192 + part_index) * 40 + 20)[0] > 0
 
     # A part anchor which is displaced beyond its profile's break strain
     # should break its own attachment beam independently of the chassis.
@@ -152,11 +188,11 @@ def main() -> int:
     part_nodes[0] += 1.0
     broken_parts = lib.dme_solve_beam_batch(
         ctypes.byref(span(extended_nodes)), 70,
-        ctypes.byref(span(extended_beams)), 193,
+        ctypes.byref(span(extended_beams)), 195,
         1.0 / 60.0, 1,
     )
-    assert broken_parts == 193, broken_parts
-    first_attachment_state = struct.unpack_from("<I", extended_beams.raw, 190 * 40 + 32)[0]
+    assert broken_parts == 195, broken_parts
+    first_attachment_state = struct.unpack_from("<I", extended_beams.raw, 192 * 40 + 32)[0]
     assert first_attachment_state == 1, first_attachment_state
 
     # Run the iterative structural solver against the generated graph after
@@ -376,7 +412,8 @@ def main() -> int:
     print("Fixed-step contact/gravity/beam world: passed")
     print("World preflight leaves invalid inputs unchanged: passed")
     print("f32 beam solver regression vector: passed")
-    print("Automatic 67-node / 190-record chassis-and-suspension rig: passed")
+    print("Automatic 67-node / 192-record chassis, suspension and anti-roll rig: passed")
+    print("Anti-roll left/right wheel coupling: passed")
     print("Four-node vertex deformation weights: passed")
     print("Generated vehicle graph solver pass: passed")
     print("Undersized buffer preflight: passed")
