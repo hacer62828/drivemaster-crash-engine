@@ -90,11 +90,39 @@ when local entity export function "dme_solve_beam_batch" inputs ("nodes": buffer
         when local entity result returns (-4)
     end condition
 
+    when local entity create storage "node_validation_index" kind number value (0)
+    when local entity repeat action "preflight_nodes" during value "node_validation_index" less than node_count
+        when local entity readf32 "nodes" at (node_validation_index * 16) result stores into "check_x"
+        when local entity readf32 "nodes" at (node_validation_index * 16 + 4) result stores into "check_y"
+        when local entity readf32 "nodes" at (node_validation_index * 16 + 8) result stores into "check_z"
+        when local entity readf32 "nodes" at (node_validation_index * 16 + 12) result stores into "check_inverse_mass"
+        when local entity check value "check_inverse_mass" less than 0 then
+            when local entity result returns (-8)
+        end condition
+        when local entity change storage "node_validation_index" value (node_validation_index + 1)
+    end repetition
+
     when local entity create storage "validation_index" kind number value (0)
     when local entity repeat action "preflight_beams" during value "validation_index" less than beam_count
         when local entity readu32 "beams" at (validation_index * 40) result stores into "node_a"
         when local entity readu32 "beams" at (validation_index * 40 + 4) result stores into "node_b"
         when local entity readf32 "beams" at (validation_index * 40 + 8) result stores into "rest_length"
+        when local entity readf32 "beams" at (validation_index * 40 + 12) result stores into "check_stiffness"
+        when local entity readf32 "beams" at (validation_index * 40 + 16) result stores into "check_yield"
+        when local entity readf32 "beams" at (validation_index * 40 + 20) result stores into "check_break"
+        when local entity readf32 "beams" at (validation_index * 40 + 24) result stores into "check_damage_rate"
+        when local entity readf32 "beams" at (validation_index * 40 + 28) result stores into "check_damage"
+        when local entity readu32 "beams" at (validation_index * 40 + 32) result stores into "check_broken"
+        when local entity readf32 "beams" at (validation_index * 40 + 36) result stores into "check_peak_strain"
+        when local entity check value "check_damage" less than 0 then
+            when local entity result returns (-9)
+        end condition
+        when local entity check value "check_damage" greater than 1 then
+            when local entity result returns (-9)
+        end condition
+        when local entity check value "check_broken" greater than 1 then
+            when local entity result returns (-9)
+        end condition
         when local entity check value "node_a" greater than or equal to "node_count" then
             when local entity result returns (-2)
         end condition
@@ -217,6 +245,20 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
     when local entity check value "radius" less than or equal to 0.000001 then
         when local entity result returns (-3)
     end condition
+    when local entity create storage "contact_node_validation_index" kind number value (0)
+    when local entity repeat action "preflight_contact_nodes" during value "contact_node_validation_index" less than node_count
+        when local entity readf32 "nodes" at (contact_node_validation_index * 16) result stores into "preflight_node_x"
+        when local entity readf32 "nodes" at (contact_node_validation_index * 16 + 4) result stores into "preflight_node_y"
+        when local entity readf32 "nodes" at (contact_node_validation_index * 16 + 8) result stores into "preflight_node_z"
+        when local entity readf32 "nodes" at (contact_node_validation_index * 16 + 12) result stores into "preflight_node_mass"
+        when local entity readf32 "velocities" at (contact_node_validation_index * 12) result stores into "preflight_velocity_x"
+        when local entity readf32 "velocities" at (contact_node_validation_index * 12 + 4) result stores into "preflight_velocity_y"
+        when local entity readf32 "velocities" at (contact_node_validation_index * 12 + 8) result stores into "preflight_velocity_z"
+        when local entity check value "preflight_node_mass" less than 0 then
+            when local entity result returns (-8)
+        end condition
+        when local entity change storage "contact_node_validation_index" value (contact_node_validation_index + 1)
+    end repetition
     when local entity start function "dme_vec3_length" with values (normal_x, normal_y, normal_z) result stores into "normal_length"
     when local entity check value "normal_length" less than or equal to 0.000001 then
         when local entity result returns (-4)
@@ -381,6 +423,22 @@ when local entity export function "dme_step_world_f32" inputs ("nodes": bufferva
         when local entity readu32 "beams" at (beam_validation_index * 40) result stores into "beam_node_a"
         when local entity readu32 "beams" at (beam_validation_index * 40 + 4) result stores into "beam_node_b"
         when local entity readf32 "beams" at (beam_validation_index * 40 + 8) result stores into "beam_rest"
+        when local entity readf32 "beams" at (beam_validation_index * 40 + 12) result stores into "world_stiffness"
+        when local entity readf32 "beams" at (beam_validation_index * 40 + 16) result stores into "world_yield"
+        when local entity readf32 "beams" at (beam_validation_index * 40 + 20) result stores into "world_break"
+        when local entity readf32 "beams" at (beam_validation_index * 40 + 24) result stores into "world_damage_rate"
+        when local entity readf32 "beams" at (beam_validation_index * 40 + 28) result stores into "world_damage"
+        when local entity readu32 "beams" at (beam_validation_index * 40 + 32) result stores into "world_broken"
+        when local entity readf32 "beams" at (beam_validation_index * 40 + 36) result stores into "world_peak"
+        when local entity check value "world_damage" less than 0 then
+            when local entity result returns (-9)
+        end condition
+        when local entity check value "world_damage" greater than 1 then
+            when local entity result returns (-9)
+        end condition
+        when local entity check value "world_broken" greater than 1 then
+            when local entity result returns (-9)
+        end condition
         when local entity check value "beam_node_a" greater than or equal to "node_count" then
             when local entity result returns (-2)
         end condition
