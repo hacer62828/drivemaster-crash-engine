@@ -96,6 +96,13 @@ def main() -> int:
         assert all(weight >= 0.0 for weight in weights)
         assert close(sum(weights), 1.0, tol=2e-4), (vertex_index, weights)
 
+    lib.dme_solve_beam_batch.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.c_double, ctypes.c_int64,
+    ]
+    lib.dme_solve_beam_batch.restype = ctypes.c_int64
+
     # Generate independent part anchors and material-scaled attachment beams.
     lib.dme_attach_parts_f32.argtypes = [
         ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
@@ -164,12 +171,6 @@ def main() -> int:
     beams_ptr = ctypes.cast(beam_storage, ctypes.c_void_p)
     original_x = nodes[0].x
     nodes[0].x += 0.2
-    lib.dme_solve_beam_batch.argtypes = [
-        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
-        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
-        ctypes.c_double, ctypes.c_int64,
-    ]
-    lib.dme_solve_beam_batch.restype = ctypes.c_int64
     solved = lib.dme_solve_beam_batch(
         ctypes.byref(span(node_storage)),
         node_count,
