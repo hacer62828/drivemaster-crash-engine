@@ -648,6 +648,14 @@ when local entity export function "dme_solve_anti_roll_f32" inputs ("nodes": buf
             when local entity check value "antiroll_damping" less than 0 then
                 when local entity result returns (-4)
             end condition
+            when local entity readf32 "nodes" at (left_hub * 16 + 12) result stores into "left_inverse_mass"
+            when local entity readf32 "nodes" at (right_hub * 16 + 12) result stores into "right_inverse_mass"
+            when local entity check value "left_inverse_mass" less than 0 then
+                when local entity result returns (-8)
+            end condition
+            when local entity check value "right_inverse_mass" less than 0 then
+                when local entity result returns (-8)
+            end condition
             when local entity change storage "antiroll_count" value (antiroll_count + 1)
         end condition
         when local entity change storage "antiroll_validate_index" value (antiroll_validate_index + 1)
@@ -666,7 +674,6 @@ when local entity export function "dme_solve_anti_roll_f32" inputs ("nodes": buf
             when local entity readf32 "nodes" at (left_hub * 16 + 12) result stores into "left_inverse_mass"
             when local entity readf32 "nodes" at (right_hub * 16 + 4) result stores into "right_y"
             when local entity readf32 "nodes" at (right_hub * 16 + 12) result stores into "right_inverse_mass"
-            when local entity readf32 "velocities" at (left_hub * 12 + 4) result stores into "left_vy"
             when local entity readf32 "velocities" at (left_hub * 12 + 4) result stores into "left_vy"
             when local entity readf32 "velocities" at (right_hub * 12 + 4) result stores into "right_vy"
             when local entity start action "calculate" active math result stores (0 - antiroll_rate * (left_y - right_y) - antiroll_damping * (left_vy - right_vy)) into "antiroll_force"
