@@ -406,18 +406,6 @@ def main() -> int:
     assert close(reconciled[2], -18.0)
     assert reconciled[3:] == (0.0, 0.0, 0.0)
 
-    # Automatic structural zones should produce softer front/rear crumple
-    # beams and a distinct lighter upper-structure profile.
-    generated_stiffness = [
-        struct.unpack_from("<f", wheel_beams.raw, beam_index * 40 + 12)[0]
-        for beam_index in range(192)
-        if struct.unpack_from("<I", wheel_beams.raw, beam_index * 40 + 32)[0] == 0
-    ]
-    assert generated_stiffness, "automatic rig did not create structural beams"
-    assert any(close(value, 0.48) for value in generated_stiffness), generated_stiffness
-    assert any(close(value, 0.56) for value in generated_stiffness), generated_stiffness
-    assert any(close(value, 0.74) for value in generated_stiffness), generated_stiffness
-
     # Fitting real imported wheel centers must move the four hubs and
     # recompute suspension and anti-roll rest lengths in NexLang.
     lib.dme_fit_wheel_hubs_f32.argtypes = [
@@ -441,6 +429,19 @@ def main() -> int:
         ctypes.byref(span(wheel_nodes)), ctypes.byref(span(wheel_beams)),
         ctypes.byref(span(wheel_map)), ctypes.byref(span(wheel_rig_summary)),
     ) == 0
+
+    # Automatic structural zones should produce softer front/rear crumple
+    # beams and a distinct lighter upper-structure profile.
+    generated_stiffness = [
+        struct.unpack_from("<f", wheel_beams.raw, beam_index * 40 + 12)[0]
+        for beam_index in range(192)
+        if struct.unpack_from("<I", wheel_beams.raw, beam_index * 40 + 32)[0] == 0
+    ]
+    assert generated_stiffness, "automatic rig did not create structural beams"
+    assert any(close(value, 0.48) for value in generated_stiffness), generated_stiffness
+    assert any(close(value, 0.56) for value in generated_stiffness), generated_stiffness
+    assert any(close(value, 0.74) for value in generated_stiffness), generated_stiffness
+
     struct.pack_into("<12f", wheel_centers, 0,
                      -1.0, -0.4, 1.5, 1.0, -0.4, 1.5,
                      -1.0, -0.4, -1.5, 1.0, -0.4, -1.5)
