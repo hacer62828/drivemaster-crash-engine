@@ -200,6 +200,28 @@ def main() -> int:
     assert close(contact_velocities[0], 10.0)
     assert close(contact_velocities[3], 0.0)
 
+    # Coulomb-limited tangential friction: high sideways slip is reduced by
+    # at most mu * normal impulse, while the normal response stays unchanged.
+    friction_velocities = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    friction_contact = (ctypes.c_float * 11)(
+        0.0, 0.0, 0.0,
+        1.0, 0.0, 0.0,
+        -10.0, 100.0, 0.0,
+        10.0, 2.0,
+    )
+    friction_affected = lib.dme_apply_contact(
+        ctypes.byref(span(contact_nodes)),
+        ctypes.byref(span(friction_velocities)),
+        2,
+        ctypes.byref(span(friction_contact)),
+        0,
+    )
+    assert friction_affected == 1, friction_affected
+    assert close(friction_velocities[0], 10.0)
+    assert close(friction_velocities[1], -5.5, tol=2e-5), friction_velocities[1]
+    assert close(friction_velocities[3], 0.0)
+    assert close(friction_velocities[4], 0.0)
+
     # Fixed-step world: contact impulse, gravity/integration, and beam pass.
     world_nodes = ctypes.create_string_buffer(32)
     struct.pack_into(
@@ -293,6 +315,7 @@ def main() -> int:
 
     print("NexLang engine ABI exports: passed")
     print("Localized contact impulse: passed")
+    print("Coulomb-limited tangential friction: passed")
     print("Fixed-step contact/gravity/beam world: passed")
     print("World preflight leaves invalid inputs unchanged: passed")
     print("f32 beam solver regression vector: passed")
