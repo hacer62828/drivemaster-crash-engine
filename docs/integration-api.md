@@ -4,7 +4,7 @@
 
 The nexlang-auto-deform branch builds the new experimental engine from .nexl source using the separate NexLang compiler branch. CI compiles the shared library and calls it from an external test process.
 
-DriveMaster does not yet load this library in-game. The GDScript bridge still buffers collision telemetry for a future native extension. No GDExtension binary currently translates Godot arrays to the NexLang ABI, calls the engine, or updates a real vehicle mesh from a simulated collision. The importer work in the DriveMaster auto-vehicle-importer branch is the mesh normalization/deformation-mapping layer, not a native library loader.
+The DriveMaster auto-vehicle-importer branch now contains a thin Godot 4.3 GDExtension adapter, a per-vehicle fixed-step component and a model importer/deformation mapper. Its Linux x86-64 CI builds the NexLang library and GDExtension, then calls the native extension from headless Godot. This verifies the bridge path; a full real-game collision and visual quality pass on player cars is still required.
 
 ## Current .nexl source
 
@@ -55,9 +55,11 @@ The world step validates counts, capacities, node state, beam references/paramet
 
 ## Automatic rig
 
-dme_auto_rig_f32 reads a format-neutral xyz f32 vertex buffer and generates a coarse 45-node lattice, 128 beams and four nearest-node influence weights per render vertex. The model-to-engine path does not require vehicle-specific source scripts.
+dme_auto_rig_f32 reads a format-neutral xyz f32 vertex buffer and generates 63 chassis lattice nodes, four wheel-hub nodes, 186 chassis beams, four spring-damper suspension links and four nearest-node influence weights per render vertex. The model-to-engine path does not require vehicle-specific source scripts.
 
-This prototype does not yet infer wheel/suspension geometry, individual body panels, glass, materials, detachable parts or true chassis members. It also does not yet guarantee suitable topology for every arbitrary 3D object. It is a useful first baseline, not a production or BeamNG-equivalent structure.
+dme_attach_parts_f32 accepts canonical part centers plus five float32 profile values per part (stiffness, yield strain, break strain, damage rate and inverse mass). It appends one node and one breakable beam per part. The DriveMaster importer builds these buffers for separately detected wheel, glass, door, bumper and panel mesh groups. The simulation component tracks the exact returned node/beam indices and turns broken parts into independent rigid-body debris; reset restores the original meshes and initial beam state.
+
+This remains a generic, bounding-box-driven structure. It does not reconstruct real chassis topology or provide a full tire, steering rack, drivetrain, or deformation-aware collision hull. It is not BeamNG-equivalent simulation.
 
 ## Runtime faults and return values
 
@@ -65,14 +67,14 @@ Negative return values indicate count/capacity, geometry, beam reference, contac
 
 ## Godot boundary
 
-A future thin GDExtension must:
-1. Own/retain Godot PackedByteArray instances for the duration of a call.
-2. Build the matching nexlang_buffer descriptor for each array.
-3. Call the exported NexLang functions without copying or retaining raw pointers beyond the call.
-4. Return node buffers and summary values to GDScript.
-5. Keep all beam, contact, damage and auto-rig calculations in NexLang.
+The current thin GDExtension:
+1. Owns/retains Godot PackedByteArray instances for the duration of each call.
+2. Builds the matching nexlang_buffer descriptors.
+3. Calls NexLang auto-rig, part-attachment, contact/world-step and velocity-reconciliation exports.
+4. Returns updated node, beam and velocity buffers to GDScript.
+5. Keeps beam, suspension, contact friction, damage and attachment solving in NexLang.
 
-The GDExtension must not implement an alternate solver. The game must disable duplicate chassis response only after the NexLang world is running and tested.
+The GDExtension does not implement an alternate solver. The game has not yet established a single authoritative chassis-impact response; its existing rigid-body collision response remains active while the deformation system is being validated.
 
 ## Build
 
@@ -82,4 +84,4 @@ The engine workflow checks out the NexLang compiler branch drivemaster-native-ab
     ./build/nexlang/nexlangc --shared src/nexlang/dme_engine.nexl -o build/libdme_nexlang.so
     python tests/test_dme_native.py build/libdme_nexlang.so
 
-Linux x86-64 is the only verified native target at this stage. Windows and Android require separate compiler/NDK and GDExtension target builds.
+Linux x86-64 is the only verified native target at this stage. Windows and Android require separate compiler/NDK and GDExtension target builds. The DriveMaster feature branch currently builds the native library and GDExtension in CI for Linux debug/release.
