@@ -421,6 +421,9 @@ when local entity export function "dme_attach_parts_f32" inputs ("nodes": buffer
         when local entity readf32 "part_profiles" at (part_index * 20 + 16) result stores into "profile_inverse_mass"
         when local entity create storage "nearest_node_index" kind number value (0)
         when local entity create storage "nearest_distance_squared" kind decimal value (1000000000000)
+        when local entity create storage "best_anchor_x" kind decimal value (0)
+        when local entity create storage "best_anchor_y" kind decimal value (0)
+        when local entity create storage "best_anchor_z" kind decimal value (0)
         when local entity create storage "search_part_node_index" kind number value (0)
         when local entity repeat action "find_nearest_chassis_anchor" during value "search_part_node_index" less than base_node_count
             when local entity readf32 "nodes" at (search_part_node_index * 16) result stores into "anchor_x"
@@ -430,14 +433,14 @@ when local entity export function "dme_attach_parts_f32" inputs ("nodes": buffer
             when local entity check value "anchor_distance_squared" less than "nearest_distance_squared" then
                 when local entity change storage "nearest_distance_squared" value (anchor_distance_squared)
                 when local entity change storage "nearest_node_index" value (search_part_node_index)
+                when local entity change storage "best_anchor_x" value (anchor_x)
+                when local entity change storage "best_anchor_y" value (anchor_y)
+                when local entity change storage "best_anchor_z" value (anchor_z)
             end condition
             when local entity change storage "search_part_node_index" value (search_part_node_index + 1)
         end repetition
 
-        when local entity start function "dme_vec3_length" with values (part_x - anchor_x, part_y - anchor_y, part_z - anchor_z) result stores into "rest_length"
-        when local entity check value "rest_length" less than or equal to 0.0001 then
-            when local entity writef32 "nodes" at ((base_node_count + part_index) * 16 + 12) value (0)
-        end condition
+        when local entity start function "dme_vec3_length" with values (part_x - best_anchor_x, part_y - best_anchor_y, part_z - best_anchor_z) result stores into "rest_length"
         when local entity writef32 "nodes" at ((base_node_count + part_index) * 16) value (part_x)
         when local entity writef32 "nodes" at ((base_node_count + part_index) * 16 + 4) value (part_y)
         when local entity writef32 "nodes" at ((base_node_count + part_index) * 16 + 8) value (part_z)
