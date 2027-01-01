@@ -1,0 +1,92 @@
+when local entity create function "dme_abs" inputs ("value": decimal) returns decimal
+    when local entity check value "value" less than 0 then
+        when local entity result returns (0 - value)
+    end condition
+    when local entity result returns (value)
+end function
+
+when local entity create function "dme_clamp" inputs ("value": decimal, "low": decimal, "high": decimal) returns decimal
+    when local entity check value "value" less than "low" then
+        when local entity result returns (low)
+    end condition
+    when local entity check value "value" greater than "high" then
+        when local entity result returns (high)
+    end condition
+    when local entity result returns (value)
+end function
+
+when local entity create function "dme_sqrt" inputs ("value": decimal) returns decimal
+    when local entity check value "value" less than or equal to 0 then
+        when local entity result returns (0)
+    end condition
+    when local entity create storage "estimate" kind decimal value (1)
+    when local entity check value "value" greater than 1 then
+        when local entity change storage "estimate" value (value)
+    end condition
+    when local entity repeat action "newton_iteration" count 20 times
+        when local entity start action "calculate" active math result stores (0.5 * (estimate + value / estimate)) into "estimate"
+    end repetition
+    when local entity result returns (estimate)
+end function
+
+when local entity create function "dme_vec3_length" inputs ("x": decimal, "y": decimal, "z": decimal) returns decimal
+    when local entity start function "dme_sqrt" with values (x * x + y * y + z * z) result stores into "length"
+    when local entity result returns (length)
+end function
+
+when local entity create function "dme_beam_strain" inputs ("ax": decimal, "ay": decimal, "az": decimal, "bx": decimal, "by": decimal, "bz": decimal, "rest_length": decimal) returns decimal
+    when local entity check value "rest_length" less than or equal to 0.000001 then
+        when local entity result returns (0)
+    end condition
+    when local entity start function "dme_vec3_length" with values (bx - ax, by - ay, bz - az) result stores into "distance"
+    when local entity start function "dme_abs" with values (distance - rest_length) result stores into "difference"
+    when local entity result returns (difference / rest_length)
+end function
+
+when local entity create function "dme_beam_correction" inputs ("length": decimal, "rest_length": decimal, "stiffness": decimal) returns decimal
+    when local entity start function "dme_clamp" with values (stiffness, 0, 1) result stores into "safe_stiffness"
+    when local entity result returns ((length - rest_length) * safe_stiffness)
+end function
+
+when local entity create function "dme_node_a_delta" inputs ("delta_axis": decimal, "length": decimal, "rest_length": decimal, "stiffness": decimal, "inverse_mass_a": decimal, "inverse_mass_b": decimal) returns decimal
+    when local entity create storage "total_inverse_mass" kind decimal value (inverse_mass_a + inverse_mass_b)
+    when local entity check value "length" less than or equal to 0.000001 then
+        when local entity result returns (0)
+    end condition
+    when local entity check value "total_inverse_mass" less than or equal to 0.000001 then
+        when local entity result returns (0)
+    end condition
+    when local entity start function "dme_beam_correction" with values (length, rest_length, stiffness) result stores into "correction"
+    when local entity result returns ((delta_axis / length) * correction * (inverse_mass_a / total_inverse_mass))
+end function
+
+when local entity create function "dme_node_b_delta" inputs ("delta_axis": decimal, "length": decimal, "rest_length": decimal, "stiffness": decimal, "inverse_mass_a": decimal, "inverse_mass_b": decimal) returns decimal
+    when local entity create storage "total_inverse_mass" kind decimal value (inverse_mass_a + inverse_mass_b)
+    when local entity check value "length" less than or equal to 0.000001 then
+        when local entity result returns (0)
+    end condition
+    when local entity check value "total_inverse_mass" less than or equal to 0.000001 then
+        when local entity result returns (0)
+    end condition
+    when local entity start function "dme_beam_correction" with values (length, rest_length, stiffness) result stores into "correction"
+    when local entity result returns (0 - ((delta_axis / length) * correction * (inverse_mass_b / total_inverse_mass)))
+end function
+
+when local entity create function "dme_beam_damage" inputs ("current_damage": decimal, "strain": decimal, "yield_strain": decimal, "damage_rate": decimal, "delta_seconds": decimal) returns decimal
+    when local entity check value "strain" less than or equal to "yield_strain" then
+        when local entity start function "dme_clamp" with values (current_damage, 0, 1) result stores into "unchanged_damage"
+        when local entity result returns (unchanged_damage)
+    end condition
+    when local entity start function "dme_clamp" with values (current_damage + (strain - yield_strain) * damage_rate * delta_seconds, 0, 1) result stores into "next_damage"
+    when local entity result returns (next_damage)
+end function
+
+when local entity create function "dme_beam_is_broken" inputs ("strain": decimal, "break_strain": decimal, "damage": decimal) returns flag
+    when local entity check value "strain" greater than or equal to "break_strain" then
+        when local entity result returns (enabled)
+    end condition
+    when local entity check value "damage" greater than or equal to 1 then
+        when local entity result returns (enabled)
+    end condition
+    when local entity result returns (disabled)
+end function
