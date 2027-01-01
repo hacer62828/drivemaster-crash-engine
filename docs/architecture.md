@@ -15,7 +15,7 @@ Each vehicle is intended to be a graph:
 - Parts: doors, hood, trunk, bumper, mirrors, wheels and suspension assemblies attached to structural anchors.
 - Material profile: steel, aluminum, glass, rubber and reinforced members with different response parameters.
 
-The current experimental kernel uses packed caller-owned arrays. Its node record has xyz position and inverse mass (four f32 values, 16 bytes). Velocity is a separate xyz f32 array (12 bytes per node). Its beam record is 40 bytes and stores endpoint indices, rest/stiffness/yield/break/damage values, broken state and peak strain. Suspension records use the same stride with type flag 2 and spring rate, travel, max force and damping fields. Part records are added as an independent node plus a standard breakable beam using material-specific heuristic profiles.
+The current experimental kernel uses packed caller-owned arrays. Its node record has xyz position and inverse mass (four f32 values, 16 bytes). Velocity is a separate xyz f32 array (12 bytes per node). Its beam record is 40 bytes and stores endpoint indices, rest/stiffness/yield/break/damage values, broken state and peak strain. Suspension records use the same stride with type flag 2 and spring rate, travel, max force and damping fields. Anti-roll records use type flag 3 and couple a left/right hub pair using spring and damping values. Part records are added as an independent node plus a standard breakable beam using material-specific heuristic profiles.
 
 ## 3. Fixed-step solver boundary
 
@@ -50,11 +50,11 @@ The current kernel accepts a contact buffer per world-step; contact IDs, body ID
 
 The current kernel accumulates per-beam damage above yield strain and marks a beam broken at break strain or full damage. A broken beam is skipped in later constraint passes.
 
-It does not yet model panels, part anchors, part detachment, suspension, tires, drivetrain or glass. These systems need explicit structural data and event generation before DriveMaster can render them.
+It does not yet reconstruct true chassis rails or model tire contact/friction, a steering rack or drivetrain. Separate named parts can receive anchor nodes and breakable links; suspension/anti-roll are simple spring-damper and paired-hub constraints rather than a full vehicle suspension model.
 
 ## 7. Automatic model rigging and rendering
 
-The .nexl auto-rig prototype accepts a format-neutral, root-local xyz float32 vertex cloud. It infers width/height/length axes from model bounds, generates a 7 × 3 × 3 (63-node) lattice, appends four wheel hubs (67 nodes total), connects 186 longitudinal/lateral/vertical/diagonal beams and adds four spring-damper suspension links (190 base records total), and writes four-nearest-node normalized influence weights for every visible vertex.
+The .nexl auto-rig prototype accepts a format-neutral, root-local xyz float32 vertex cloud. It infers width/height/length axes from model bounds, generates a 7 × 3 × 3 (63-node) lattice, appends four wheel hubs (67 nodes total), connects 186 longitudinal/lateral/vertical/diagonal beams and adds four spring-damper suspension links and two front/rear anti-roll links (192 base records total), and writes four-nearest-node normalized influence weights for every visible vertex.
 
 DriveMaster's importer prototype normalizes GLB/glTF, OBJ, ASCII/binary STL, ASCII PLY, and Godot-imported FBX/DAE/BLEND resources into a common vertex buffer. OBJ, STL and ASCII PLY are parsed directly. The imported-scene formats must be included in the Godot project and run through Godot's editor import pipeline first. The importer keeps per-surface bindings and can apply a supplied node-position buffer and influence map back to the original mesh coordinate system.
 
@@ -76,4 +76,4 @@ Profiles change simulation cost, not the underlying language or engine ownership
 
 The nexlang-auto-deform branch builds a Linux x86-64 shared library from the newer .nexl compiler path. It contains beam math, a float32 beam kernel, batched iterative beam constraints, localized contact impulses, a one-step world function and a geometry-derived auto-rig with per-vertex influence weights. The exact current experimental exports and packed layouts are documented in docs/nexlang-0.3-kernel.md and include/dme_nexlang_abi.h.
 
-The old .nex solver remains as a reference while parity coverage is expanded. There is still no production world lifecycle, fixed-step accumulator, snapshots/events, suspension/part system, compiled GDExtension binary or live DriveMaster deformation. Linux x86-64 is the only verified native target.
+The old .nex solver remains as a reference while parity coverage is expanded. A bounded 60 Hz host-side fixed-step component, suspension/anti-roll and per-part attachment/detachment prototype are present. Contact-ID deduplication, stable snapshots/events, topology-aware chassis generation, full tire/drivetrain behavior and a single-authority collision response remain unfinished. Linux x86-64 is the only verified native target.
