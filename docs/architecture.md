@@ -52,11 +52,13 @@ The current kernel accumulates per-beam damage above yield strain and marks a be
 
 It does not yet model panels, part anchors, part detachment, suspension, tires, drivetrain or glass. These systems need explicit structural data and event generation before DriveMaster can render them.
 
-## 7. Rendering
+## 7. Automatic model rigging and rendering
 
-The current kernel mutates caller-owned node buffers in place; there is no public snapshot or mesh-mapping API. A future production interface will publish node positions and part states. DriveMaster will map structural nodes to mesh vertices or deformation handles, using GPU-friendly buffers or batched mesh updates.
+The .nexl auto-rig prototype accepts a format-neutral, root-local xyz float32 vertex cloud. It infers width/height/length axes from model bounds, generates a 5 × 3 × 3 (45-node) lattice, connects 128 longitudinal/lateral/vertical/diagonal beams, and writes four-nearest-node normalized influence weights for every visible vertex.
 
-For imported GLB vehicles, author a per-vehicle mapping from engine node IDs to body mesh regions and part anchors. For procedural vehicles, generate the mapping alongside the geometry.
+DriveMaster's importer prototype normalizes GLB/glTF, OBJ, ASCII/binary STL, ASCII PLY, and Godot-imported FBX/DAE/BLEND resources into a common vertex buffer. OBJ, STL and ASCII PLY are parsed directly. The imported-scene formats must be included in the Godot project and run through Godot's editor import pipeline first. The importer keeps per-surface bindings and can apply a supplied node-position buffer and influence map back to the original mesh coordinate system.
+
+This is a generic starting rig, not an actual vehicle frame reconstruction. It does not yet classify wheels, separate panels, glass, doors, material strengths, chassis rails or suspension. It also does not yet have a GDExtension to obtain the node buffers from the NexLang library in the running game. Mesh normals/tangents and high-frequency update performance still need a production implementation.
 
 ## 8. Multiplayer and determinism
 
@@ -72,4 +74,6 @@ Profiles change simulation cost, not the underlying language or engine ownership
 
 ## 10. Current state
 
-A tested Linux x86-64 NexLang ELF shared library now includes beam math, f64/f32 buffer kernels, batched iterative beam constraints, localized contact impulse application and one-step world integration. The experimental ABI is in include/dme_kernel_abi.h and is explicitly separate from the intended production ABI include/dme_abi.h. There is still no full world/vehicle lifecycle, snapshots/events, GDExtension binary or in-game deformation.
+The nexlang-auto-deform branch builds a Linux x86-64 shared library from the newer .nexl compiler path. It contains beam math, a float32 beam kernel, batched iterative beam constraints, localized contact impulses, a one-step world function and a geometry-derived auto-rig with per-vertex influence weights. The exact current experimental exports and packed layouts are documented in docs/nexlang-0.3-kernel.md and include/dme_nexlang_abi.h.
+
+The old .nex solver remains as a reference while parity coverage is expanded. There is still no production world lifecycle, fixed-step accumulator, snapshots/events, suspension/part system, compiled GDExtension binary or live DriveMaster deformation. Linux x86-64 is the only verified native target.
