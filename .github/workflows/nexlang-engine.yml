@@ -1,0 +1,46 @@
+name: NexLang crash engine checks
+
+on:
+  push:
+    branches: [nexlang-auto-deform]
+    paths:
+      - "src/nexlang/**"
+      - "include/**"
+      - "tests/**"
+      - ".github/workflows/nexlang-engine.yml"
+  pull_request:
+    paths:
+      - "src/nexlang/**"
+      - "include/**"
+      - "tests/**"
+      - ".github/workflows/nexlang-engine.yml"
+  workflow_dispatch:
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out crash engine
+        uses: actions/checkout@v4
+      - name: Check out NexLang compiler branch
+        uses: actions/checkout@v4
+        with:
+          repository: hacer62828/nexlang
+          ref: drivemaster-native-abi
+          path: tools/nexlang
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build NexLang compiler
+        run: |
+          cmake -S tools/nexlang/compiler/nexlang_frontend -B build/nexlang
+          cmake --build build/nexlang --parallel
+      - name: Run NexLang compiler and ABI regression suite
+        run: ctest --test-dir build/nexlang --output-on-failure
+      - name: Check engine and automatic-rig modules
+        run: |
+          ./build/nexlang/nexlangc --check src/nexlang/dme_engine.nexl
+          ./build/nexlang/nexlangc --shared src/nexlang/dme_engine.nexl -o build/libdme_nexlang.so
+      - name: Call native engine and verify automatic deformation rig
+        run: python tests/test_dme_native.py build/libdme_nexlang.so
