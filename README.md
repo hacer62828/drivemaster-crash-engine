@@ -49,3 +49,5 @@ Contact-ID deduplication, stable snapshots/events, topology-aware chassis recons
 
 
 Automatic rigging now includes geometry-derived front/rear crumple-zone and upper-structure beam profiles. When four wheel meshes are detected, the `dme_fit_wheel_hubs_f32` NexLang export replaces generic hub guesses with actual wheel centers and rebuilds suspension and anti-roll rest lengths.
+
+The automatic lattice now fits each of its seven longitudinal cross-sections to the imported mesh's local width and height, so tapered front/rear body shapes are not forced into one constant-width bounding box.
