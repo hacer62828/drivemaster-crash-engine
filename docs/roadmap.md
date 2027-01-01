@@ -48,23 +48,24 @@
 - [x] Implement per-beam peak strain, damage accumulation and break marking.
 - [x] Implement localized contact impulse distribution.
 - [x] Implement a one-call world step with gravity and solver pass.
-- [ ] Implement fixed-step accumulator and bounded catch-up scheduling.
+- [x] Add a 60 Hz host-side fixed-step accumulator with bounded catch-up scheduling in the DriveMaster component.
 - [ ] Implement finite/NaN/Inf checks and pathological-load limits.
-- [ ] Implement velocity damping and constraint velocity correction.
+- [x] Implement post-constraint velocity reconciliation with damping in NexLang.
 - [ ] Implement contact-ID deduplication across frames/vehicles.
+- [x] Add bounded Coulomb-style tangential friction to localized contact impulses.
 - [ ] Implement snapshots and beam/contact event buffers.
 - [ ] Run every fixture in tests/solver_contract.json against the new .nexl solver.
 - [ ] Add deterministic replay, high-load and long-duration stress tests.
 
 ## Phase 3 — vehicle systems
 
-- [x] Generate a generic 45-node/128-beam structure from imported vertex bounds with no per-car script.
+- [x] Generate a generic 67-node structure with 63 lattice nodes and four wheel hubs from imported vertex bounds, with no per-car script.
+- [x] Generate 186 chassis beams and four spring-damper suspension links (190 base records).
 - [x] Generate a normalized four-node influence map for each visible vertex.
+- [x] Detect named/geometric wheels, doors, glass, bumpers and panels in imported mesh hierarchies.
+- [x] Generate material-profiled part anchors and breakable attachment beams in NexLang.
+- [x] Add steering/spin visuals, hub-following contact spheres, part detachment and reset restoration.
 - [ ] Replace the coarse bounding-box lattice with component/topology-aware chassis reconstruction.
-- [ ] Detect wheels, hubs, steering, suspension and separate parts from model structure.
-- [ ] Implement panel groups and visual deformation mappings.
-- [ ] Implement part anchors, attachment constraints and safe rigid-body handoff.
-- [ ] Implement suspension and wheel structures.
 - [ ] Implement part/damage event streams and stable snapshots.
 - [ ] Author and validate structural profiles for each DriveMaster vehicle.
 - [ ] Add configurable mobile/desktop simulation quality tiers.
@@ -72,13 +73,13 @@
 ## Phase 4 — DriveMaster native integration
 
 - [ ] Implement the production ABI in a native library.
-- [ ] Implement a thin Godot GDExtension adapter.
-- [ ] Register each car's structural definition with the engine.
-- [ ] Advance the engine on a fixed simulation clock.
-- [ ] Apply engine snapshots to meshes and detached parts.
+- [x] Implement a thin Godot GDExtension adapter for Linux x86-64.
+- [x] Register each game car's generated structure and classified parts with the engine.
+- [x] Advance the engine through a host-side fixed-step component.
+- [x] Apply engine node buffers to mesh deformation and detached-part rendering.
 - [ ] Ensure there is one authoritative chassis-impact response, not two competing solvers.
 - [ ] Verify a real collision deforms the correct vehicle region in-game.
-- [ ] Validate Windows/Linux/Android exports separately.
+- [ ] Validate Windows/Linux/Android exports separately (Linux x86-64 is the current verified target).
 
 ## Phase 5 — advanced simulation
 
