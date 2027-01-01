@@ -46,3 +46,6 @@ See docs/nexlang-0.3-kernel.md, docs/architecture.md, docs/integration-api.md an
 ## Remaining work
 
 Contact-ID deduplication, stable snapshots/events, topology-aware chassis reconstruction, tire friction/rotation as an independent wheel system, drivetrain and steering-rack simulation, deformation-aware collision hulls, solver profiling and target-specific Windows/Android builds remain unfinished. The GDExtension and native runtime are currently verified on Linux x86-64 only. The normal rigid-body response is still active, so a full single-authority collision response has not yet been established.
+
+
+Automatic rigging now includes geometry-derived front/rear crumple-zone and upper-structure beam profiles. When four wheel meshes are detected, the `dme_fit_wheel_hubs_f32` NexLang export replaces generic hub guesses with actual wheel centers and rebuilds suspension and anti-roll rest lengths.
