@@ -471,13 +471,46 @@ def main() -> int:
     assert len(suspension_lengths) == 4 and all(value > 0.1 for value in suspension_lengths)
     assert len(antiroll_lengths) == 2 and all(value > 0.1 for value in antiroll_lengths)
 
+    # A tapered model must produce station-specific cross sections rather
+    # than a uniform bounding-box lattice.
+    tapered_vertices = ctypes.create_string_buffer(28 * 12)
+    vertex_cursor = 0
+    for station_index in range(7):
+        z = -3.0 + station_index
+        if station_index in (0, 6):
+            half_width = 0.5
+        elif station_index == 3:
+            half_width = 1.5
+        else:
+            half_width = 0.9
+        for x, y in [
+            (-half_width, -0.5), (half_width, -0.5),
+            (-half_width, 0.5), (half_width, 0.5),
+        ]:
+            struct.pack_into("<3f", tapered_vertices, vertex_cursor * 12, x, y, z)
+            vertex_cursor += 1
+    tapered_nodes = ctypes.create_string_buffer(67 * 16)
+    tapered_beams = ctypes.create_string_buffer(192 * 40)
+    tapered_map = ctypes.create_string_buffer(28 * 32)
+    tapered_summary = ctypes.create_string_buffer(8)
+    assert lib.dme_auto_rig_f32(
+        ctypes.byref(span(tapered_vertices)), 28,
+        ctypes.byref(span(tapered_nodes)), ctypes.byref(span(tapered_beams)),
+        ctypes.byref(span(tapered_map)), ctypes.byref(span(tapered_summary)),
+    ) == 0
+    tapered_first_station_left = struct.unpack_from("<f", tapered_nodes.raw, 0)[0]
+    tapered_middle_station_left = struct.unpack_from("<f", tapered_nodes.raw, 27 * 16)[0]
+    assert close(tapered_first_station_left, -0.5), tapered_first_station_left
+    assert close(tapered_middle_station_left, -1.5), tapered_middle_station_left
+
     print("NexLang engine ABI exports: passed")
     print("Localized contact impulse: passed")
     print("Coulomb-limited tangential friction: passed")
     print("Fixed-step contact/gravity/beam world: passed")
     print("World preflight leaves invalid inputs unchanged: passed")
     print("f32 beam solver regression vector: passed")
-    print("Automatic 67-node / 192-record chassis, suspension and anti-roll rig: passed")
+    print("Automatic 67-node / 192-beam chassis, suspension and anti-roll rig: passed")
+    print("Geometry-fitted tapered chassis cross-sections: passed")
     print("Anti-roll left/right wheel coupling: passed")
     print("Four-node vertex deformation weights: passed")
     print("Generated vehicle graph solver pass: passed")
