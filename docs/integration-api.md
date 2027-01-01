@@ -49,8 +49,9 @@ A world call uses one flat contact buffer containing consecutive 44-byte contact
 | dme_solve_beam_batch | (nodes, node_count, beams, beam_count, dt, iterations) -> i64 | beam count |
 | dme_apply_contact | (nodes, velocities, node_count, contacts, byte_offset) -> i64 | affected nodes |
 | dme_step_world_f32 | (nodes, velocities, node_count, beams, beam_count, contacts, contact_count, dt, iterations, gravity xyz) -> i64 | beam count |
+| dme_reconcile_velocity_f32 | (previous_nodes, current_nodes, velocities, node_count, dt, damping) -> i64 | node count |
 
-The world step validates counts, capacities, node state, beam references/parameters and contact fields before mutation. It applies closing contact impulses, integrates gravity and velocity into positions, then executes the iterative beam pass and damage update. Timestep is constrained to (0, 0.1], iterations to 1..16, contacts to at most 256, nodes to at most 100,000 and beams to at most 200,000.
+The world step validates counts, capacities, node state, beam references/parameters and contact fields before mutation. It applies closing contact impulses, integrates gravity and velocity into positions, then executes the iterative beam pass and damage update. A follow-up NexLang pass reconciles per-node velocities from the constrained position delta and applies damping; the Godot adapter only snapshots buffers and dispatches that NexLang function. Timestep is constrained to (0, 0.1], iterations to 1..16, contacts to at most 256, nodes to at most 100,000 and beams to at most 200,000.
 
 ## Automatic rig
 
