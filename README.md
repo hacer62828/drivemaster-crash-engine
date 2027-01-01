@@ -1,76 +1,53 @@
 # DriveMaster Crash Engine
 
-**DriveMaster Crash Engine** is the dedicated real-time vehicle deformation and crash-physics system for DriveMaster. Its simulation core is written in NexLang source and compiled by the NexLang-owned Stage 0 native backend.
+An independent NexLang vehicle-structure and deformation engine for DriveMaster. The simulation source is NexLang; this project does not use or copy BeamNG's proprietary code or engine.
 
-The target is an independent structural vehicle simulation: vehicles are node-and-beam systems, and impacts produce localized, progressive deformation that updates while the game runs. This project does not use or copy BeamNG's proprietary engine or source.
+## Current branch status
 
-> **Current status:** the repository contains an executable NexLang solver kernel and an experimental Linux x86-64 ELF shared library. CI compiles the source in the NexLang VM and native compiler, loads the .so, and calls its exported functions using C-compatible caller-owned buffers. Tests cover beam math, float32/f64 buffers, batched iterative beam constraints, localized contact impulse distribution, and a one-step world function with gravity and beam solving. This is a tested solver slice, not a finished production engine. There is still no Godot GDExtension or live DriveMaster deformation.
+The nexlang-auto-deform branch contains an experimental .nexl solver and a Linux shared-library build. The matching DriveMaster feature branch contains a Godot 4.3 GDExtension and a per-vehicle component that calls the NexLang library. This is a working integration prototype, not a finished production engine or BeamNG-equivalent simulation.
+
+Verified code in this branch:
+- NexLang beam math, inverse-mass corrections and strain-based beam damage.
+- Bounded borrowed-buffer ABI and exported native functions from the newer NexLang compiler.
+- Batched beam constraints, localized contact impulses with Coulomb-limited tangential friction, a fixed-step world function and post-constraint velocity reconciliation.
+- A seven-section automatic structure: 63 lattice nodes, four wheel-hub nodes, 186 chassis beams, four spring-damper suspension links and two anti-roll links (67 nodes / 192 beam records).
+- Four-node normalized vertex influence maps, plus per-mesh part anchors with material-scaled breakable beams.
+- External native tests for ABI bounds, suspension, left/right anti-roll coupling, contact friction, auto-rig generation and part attachment breakage.
+- A thin Godot GDExtension adapter is built in the DriveMaster feature branch; the physics solver remains in NexLang.
+
+The auto-rig remains a generic bounding-box lattice, not a topology-aware reconstruction of real frame rails. Suspension is represented by four spring-damper links to wheel hubs, with front/rear anti-roll links coupling each left/right pair; classified wheels, doors, glass, bumpers and panels receive independent attachment nodes and material-tuned breakable beams. Those profiles are currently heuristic defaults, not measured per-car engineering data. Wheels do not yet have a full tire, drivetrain, steering rack or independent tire-contact solver. BeamNG-level fidelity is a long-term target, not a claim about this prototype.
 
 ## Repositories
 
 - Game: https://github.com/hacer62828/drivemaster
-- Language/compiler: https://github.com/hacer62828/NexLang
-- This engine: https://github.com/hacer62828/drivemaster-crash-engine
+- Language/compiler: https://github.com/hacer62828/nexlang/tree/drivemaster-native-abi
+- Crash engine: https://github.com/hacer62828/drivemaster-crash-engine/tree/nexlang-auto-deform
 
-## Goals
+## NexLang sources
 
-- Real-time soft-body-inspired vehicle deformation.
-- Structural nodes, beams, constraints and material profiles.
-- Localized impact response based on contact point, normal, relative velocity and impulse.
-- Progressive crumpling, beam failure and detachable parts.
-- Suspension, wheel, steering and chassis damage states.
-- Stable fixed-step simulation with render interpolation.
-- Multiple cars in the same physics world.
-- Deterministic replay-friendly snapshots where practical.
-- Desktop and Android support through target-specific NexLang builds.
+- src/nexlang/dme_engine.nexl — native exports and world API
+- src/nexlang/modules/beam_math.nexl — beam and damage math
+- src/nexlang/modules/auto_rig.nexl — geometry-derived structural lattice and vertex weights
+- src/nexlang/beam_solver.nex — older executable source retained as a parity/reference baseline
+- src/nexlang/soft_body.nex — earlier design scaffold, not the current build target
 
-## Architecture
+The compiler emits C11 as an internal intermediate representation and invokes a host C compiler for final shared-library linking. This does not move physics logic into C: the simulation remains in .nexl.
 
-DriveMaster (Godot) collects contacts and renders state. A future thin Godot GDExtension transports fixed-width data through a versioned production C ABI. The NexLang native engine owns simulation decisions and returns snapshots/events. The adapter is data transport only; it must not implement an alternate damage solver.
+## Build and test
 
-## Executable NexLang kernel
+The GitHub Actions workflow builds the NexLang frontend, runs its tests, compiles the engine to a native library and calls the exported ABI from a separate test process.
 
-src/nexlang/beam_solver.nex contains the following executable components:
+    ./build/nexlang/nexlangc --check src/nexlang/dme_engine.nexl
+    ./build/nexlang/nexlangc --shared src/nexlang/dme_engine.nexl -o build/libdme_nexlang.so
+    python tests/test_dme_native.py build/libdme_nexlang.so
 
-- 3D vector length, beam strain and stiffness-limited correction using f64 functions.
-- Inverse-mass-weighted endpoint displacement.
-- Yield-based damage accumulation, peak-strain tracking and beam-break evaluation.
-- Single-beam f64 and float32 buffer entry points.
-- Batched beam constraints over caller-owned node and beam arrays, with 1–16 bounded iterations and validation before mutation.
-- Localized contact impulse distribution over nearby dynamic nodes using distance falloff and inverse mass.
-- A one-step world entry point that validates queued contact and beam inputs, applies contact impulses, integrates gravity/velocity into positions and runs the iterative beam solver.
+See docs/nexlang-0.3-kernel.md, docs/architecture.md, docs/integration-api.md and docs/roadmap.md.
 
-The host owns the packed buffers. The kernel does not allocate or retain their pointers. Current native tests load the generated .so and call all the above functions using ctypes with layouts matching include/dme_kernel_abi.h.
+## Remaining work
 
-The current solver is deliberately small. It does not yet implement a vehicle-definition loader, complete world lifecycle, fixed-time accumulator/catch-up, contact-ID deduplication, damping/energy management, snapshots/events, panels/parts, suspension or detachments. The beam kernel is not yet a production vehicle solver. src/nexlang/soft_body.nex remains a design-stage full solver scaffold.
+Contact-ID deduplication, stable snapshots/events, topology-aware chassis reconstruction, tire friction/rotation as an independent wheel system, drivetrain and steering-rack simulation, deformation-aware collision hulls, solver profiling and target-specific Windows/Android builds remain unfinished. The GDExtension and native runtime are currently verified on Linux x86-64 only. The normal rigid-body response is still active, so a full single-authority collision response has not yet been established.
 
-## Repository layout
 
-- docs/architecture.md — simulation architecture and current boundaries
-- docs/integration-api.md — experimental kernel ABI and future Godot boundary
-- docs/solver-spec.md — solver equations, scope and validation
-- docs/vehicle-definition-format.md — structural vehicle authoring contract
-- docs/platform-target-matrix.md — planned native library targets and acceptance gates
-- docs/roadmap.md — implementation stages and exit gates
-- include/dme_abi.h — intended production world/vehicle/events ABI; not implemented by the current kernel
-- include/dme_kernel_abi.h — implemented experimental packed-buffer ABI
-- src/nexlang/beam_solver.nex — executable beam/contact/world-step kernel
-- src/nexlang/soft_body.nex — full solver design scaffold, not currently compilable
-- tests/test_nexlang_shared.py — loads and calls the NexLang-built shared library
-- tests/ — ABI layout checks and solver contract fixtures/reference tests
+Automatic rigging now includes geometry-derived front/rear crumple-zone and upper-structure beam profiles. When four wheel meshes are detected, the `dme_fit_wheel_hubs_f32` NexLang export replaces generic hub guesses with actual wheel centers and rebuilds suspension and anti-roll rest lengths.
 
-## DriveMaster status
-
-The previous GDScript damage/deformation path has been removed from DriveMaster. The game retains ordinary Godot rigid-body collision response and crash audio. Its bridge collects real collision telemetry (contact points, normals, relative contact-point velocities and impulses) and keeps a bounded diagnostic queue. It can forward contacts only when a future DriveMasterCrashEngine GDExtension is installed.
-
-There is currently no GDExtension binary, no native solver loaded by the game and no live deformation. The game’s collision telemetry is real; the tested shared library is currently exercised by the Crash Engine CI harness, not by DriveMaster at runtime.
-
-## NexLang compiler dependency
-
-The solver is NexLang source, not a C++/Rust rewrite or a wrapper around another compiler. The permanent NexLang compiler must own its frontend, typed IR, optimizer, native instruction selection, ABI lowering and shared-library writer. The current Python Stage 0 seed is temporary bootstrap machinery. It now supports the functions, f64 math, unsafe pointer-buffer access and limited Linux shared-library exports required by this experimental kernel. It is not yet self-hosted and does not yet support first-class structs/arrays or the full production ABI.
-
-The production engine cannot be packaged until the language and ABI features, remaining simulation systems and Godot adapter are complete.
-
-## Design principle
-
-**The simulation is NexLang. Godot displays it.**
+The automatic lattice now fits each of its seven longitudinal cross-sections to the imported mesh's local width and height, so tapered front/rear body shapes are not forced into one constant-width bounding box.
