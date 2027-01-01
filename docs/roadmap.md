@@ -60,7 +60,7 @@
 ## Phase 3 — vehicle systems
 
 - [x] Generate a generic 67-node structure with 63 lattice nodes and four wheel hubs from imported vertex bounds, with no per-car script.
-- [x] Generate 186 chassis beams and four spring-damper suspension links (190 base records).
+- [x] Generate 186 chassis beams, four spring-damper suspension links and two front/rear anti-roll links (192 base records).
 - [x] Generate a normalized four-node influence map for each visible vertex.
 - [x] Detect named/geometric wheels, doors, glass, bumpers and panels in imported mesh hierarchies.
 - [x] Generate material-profiled part anchors and breakable attachment beams in NexLang.
@@ -84,7 +84,7 @@
 ## Phase 5 — advanced simulation
 
 - [ ] Improve multi-contact stability and high-speed collision handling.
-- [ ] Add glass, tire, suspension and drivetrain failure models.
+- [ ] Add full tire, steering-rack, drivetrain and deformation-aware collision-hull models.
 - [ ] Add replay snapshots and crash telemetry tooling.
 - [ ] Profile and optimize node/beam counts, solver iterations and mesh updates.
 - [ ] Add multiplayer synchronization only after local simulation is stable.
