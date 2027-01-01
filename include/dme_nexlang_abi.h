@@ -44,6 +44,10 @@ DME_NEXLANG_API int64_t dme_step_world_f32(
     nexlang_buffer *contacts, int64_t contact_count,
     double delta_seconds, int64_t iterations,
     double gravity_x, double gravity_y, double gravity_z);
+DME_NEXLANG_API int64_t dme_reconcile_velocity_f32(
+    nexlang_buffer *previous_nodes, nexlang_buffer *nodes,
+    nexlang_buffer *velocities, int64_t node_count,
+    double delta_seconds, double damping);
 
 #ifdef __cplusplus
 }
