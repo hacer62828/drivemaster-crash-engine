@@ -2,7 +2,7 @@ name: NexLang crash engine checks
 
 on:
   push:
-    branches: [nexlang-auto-deform]
+    branches: [main, nexlang-auto-deform]
     paths:
       - "src/nexlang/**"
       - "include/**"
