@@ -243,10 +243,11 @@ def main() -> int:
                      0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
     struct.pack_into("<8f", new_nodes, 0,
                      1.0, 2.0, -1.0, 1.0, 0.0, 0.0, 0.0, 0.0)
-    assert lib.dme_reconcile_velocity_f32(
+    reconcile_result = lib.dme_reconcile_velocity_f32(
         ctypes.byref(span(old_nodes)), ctypes.byref(span(new_nodes)),
         ctypes.byref(span(reconciled_velocities)), 2, 0.5, 0.9,
-    ) == 2
+    )
+    assert reconcile_result == 2, f"velocity reconciliation returned {reconcile_result}"
     reconciled = struct.unpack_from("<6f", reconciled_velocities.raw)
     assert close(reconciled[0], 1.8)
     assert close(reconciled[1], 3.6)
