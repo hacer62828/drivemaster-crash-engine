@@ -272,6 +272,7 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
     end condition
 
     when local entity create storage "weight_sum" kind decimal value (0)
+    when local entity create storage "effective_inverse_mass_sum" kind decimal value (0)
     when local entity create storage "scan_index" kind number value (0)
     when local entity repeat action "scan_contact_nodes" during value "scan_index" less than node_count
         when local entity readf32 "nodes" at (scan_index * 16) result stores into "node_x"
@@ -283,12 +284,29 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
             when local entity check value "inverse_mass" greater than 0 then
                 when local entity start action "calculate" active math result stores (1 - distance / radius) into "falloff"
                 when local entity start action "calculate" active math result stores (weight_sum + falloff * falloff) into "weight_sum"
+                when local entity start action "calculate" active math result stores (effective_inverse_mass_sum + falloff * falloff * inverse_mass) into "effective_inverse_mass_sum"
             end condition
         end condition
         when local entity change storage "scan_index" value (scan_index + 1)
     end repetition
     when local entity check value "weight_sum" less than or equal to 0.000001 then
         when local entity result returns (0)
+    end condition
+
+    when local entity start action "calculate" active math result stores (relative_x - normal_x * normal_speed) into "tangent_x"
+    when local entity start action "calculate" active math result stores (relative_y - normal_y * normal_speed) into "tangent_y"
+    when local entity start action "calculate" active math result stores (relative_z - normal_z * normal_speed) into "tangent_z"
+    when local entity start function "dme_vec3_length" with values (tangent_x, tangent_y, tangent_z) result stores into "tangent_speed"
+    when local entity create storage "friction_impulse" kind decimal value (0)
+    when local entity check value "effective_inverse_mass_sum" greater than 0.000001 then
+        when local entity start action "calculate" active math result stores (tangent_speed / effective_inverse_mass_sum) into "stop_impulse"
+        when local entity start action "calculate" active math result stores (impulse * 0.55) into "coulomb_limit"
+        when local entity start function "dme_clamp" with values (stop_impulse, 0, coulomb_limit) result stores into "friction_impulse"
+    end condition
+    when local entity check value "tangent_speed" greater than 0.000001 then
+        when local entity start action "calculate" active math result stores (tangent_x / tangent_speed) into "tangent_direction_x"
+        when local entity start action "calculate" active math result stores (tangent_y / tangent_speed) into "tangent_direction_y"
+        when local entity start action "calculate" active math result stores (tangent_z / tangent_speed) into "tangent_direction_z"
     end condition
 
     when local entity create storage "apply_index" kind number value (0)
@@ -309,6 +327,12 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
                 when local entity writef32 "velocities" at (apply_index * 12) value (velocity_x + normal_x * velocity_scale)
                 when local entity writef32 "velocities" at (apply_index * 12 + 4) value (velocity_y + normal_y * velocity_scale)
                 when local entity writef32 "velocities" at (apply_index * 12 + 8) value (velocity_z + normal_z * velocity_scale)
+                when local entity check value "friction_impulse" greater than 0.000001 then
+                    when local entity start action "calculate" active math result stores (falloff * falloff * friction_impulse * inverse_mass / effective_inverse_mass_sum) into "friction_velocity_scale"
+                    when local entity writef32 "velocities" at (apply_index * 12) value (velocity_x + normal_x * velocity_scale - tangent_direction_x * friction_velocity_scale)
+                    when local entity writef32 "velocities" at (apply_index * 12 + 4) value (velocity_y + normal_y * velocity_scale - tangent_direction_y * friction_velocity_scale)
+                    when local entity writef32 "velocities" at (apply_index * 12 + 8) value (velocity_z + normal_z * velocity_scale - tangent_direction_z * friction_velocity_scale)
+                end condition
                 when local entity change storage "affected_count" value (affected_count + 1)
             end condition
         end condition
