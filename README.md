@@ -10,12 +10,12 @@ Verified code in this branch:
 - NexLang beam math, inverse-mass corrections and strain-based beam damage.
 - Bounded borrowed-buffer ABI and exported native functions from the newer NexLang compiler.
 - Batched beam constraints, localized contact impulses with Coulomb-limited tangential friction, a fixed-step world function and post-constraint velocity reconciliation.
-- A seven-section automatic structure: 63 lattice nodes, four wheel-hub nodes, 186 chassis beams and four spring-damper suspension links (67 nodes / 190 beam records).
+- A seven-section automatic structure: 63 lattice nodes, four wheel-hub nodes, 186 chassis beams, four spring-damper suspension links and two anti-roll links (67 nodes / 192 beam records).
 - Four-node normalized vertex influence maps, plus per-mesh part anchors with material-scaled breakable beams.
-- External native tests for ABI bounds, suspension, contact friction, auto-rig generation and part attachment breakage.
+- External native tests for ABI bounds, suspension, left/right anti-roll coupling, contact friction, auto-rig generation and part attachment breakage.
 - A thin Godot GDExtension adapter is built in the DriveMaster feature branch; the physics solver remains in NexLang.
 
-The auto-rig remains a generic bounding-box lattice, not a topology-aware reconstruction of real frame rails. Suspension is represented by four spring-damper links to wheel hubs; classified wheels, doors, glass, bumpers and panels receive independent attachment nodes and material-tuned breakable beams. Those profiles are currently heuristic defaults, not measured per-car engineering data. Wheels do not yet have a full tire, drivetrain, steering rack or independent tire-contact solver. BeamNG-level fidelity is a long-term target, not a claim about this prototype.
+The auto-rig remains a generic bounding-box lattice, not a topology-aware reconstruction of real frame rails. Suspension is represented by four spring-damper links to wheel hubs, with front/rear anti-roll links coupling each left/right pair; classified wheels, doors, glass, bumpers and panels receive independent attachment nodes and material-tuned breakable beams. Those profiles are currently heuristic defaults, not measured per-car engineering data. Wheels do not yet have a full tire, drivetrain, steering rack or independent tire-contact solver. BeamNG-level fidelity is a long-term target, not a claim about this prototype.
 
 ## Repositories
 
