@@ -344,6 +344,122 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
     when local entity result returns (affected_count)
 end function
 
+when local entity export function "dme_attach_parts_f32" inputs ("nodes": bufferval, "base_node_count": number, "beams": bufferval, "base_beam_count": number, "part_centers": bufferval, "part_profiles": bufferval, "part_count": number, "summary": bufferval) returns number
+    when local entity countbuf "nodes" result stores into "node_bytes"
+    when local entity countbuf "beams" result stores into "beam_bytes"
+    when local entity countbuf "part_centers" result stores into "center_bytes"
+    when local entity countbuf "part_profiles" result stores into "profile_bytes"
+    when local entity countbuf "summary" result stores into "summary_bytes"
+    when local entity check value "base_node_count" less than 4 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "base_node_count" greater than 100000 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "base_beam_count" less than 0 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "part_count" less than 0 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "part_count" greater than 2000 then
+        when local entity result returns (-1)
+    end condition
+    when local entity check value "node_bytes" less than ((base_node_count + part_count) * 16) then
+        when local entity result returns (-2)
+    end condition
+    when local entity check value "beam_bytes" less than ((base_beam_count + part_count) * 40) then
+        when local entity result returns (-2)
+    end condition
+    when local entity check value "center_bytes" less than (part_count * 12) then
+        when local entity result returns (-2)
+    end condition
+    when local entity check value "profile_bytes" less than (part_count * 20) then
+        when local entity result returns (-2)
+    end condition
+    when local entity check value "summary_bytes" less than 8 then
+        when local entity result returns (-2)
+    end condition
+
+    when local entity create storage "part_validate_index" kind number value (0)
+    when local entity repeat action "validate_part_attachment_profiles" during value "part_validate_index" less than part_count
+        when local entity readf32 "part_centers" at (part_validate_index * 12) result stores into "part_x"
+        when local entity readf32 "part_centers" at (part_validate_index * 12 + 4) result stores into "part_y"
+        when local entity readf32 "part_centers" at (part_validate_index * 12 + 8) result stores into "part_z"
+        when local entity readf32 "part_profiles" at (part_validate_index * 20) result stores into "profile_stiffness"
+        when local entity readf32 "part_profiles" at (part_validate_index * 20 + 4) result stores into "profile_yield"
+        when local entity readf32 "part_profiles" at (part_validate_index * 20 + 8) result stores into "profile_break"
+        when local entity readf32 "part_profiles" at (part_validate_index * 20 + 12) result stores into "profile_damage_rate"
+        when local entity readf32 "part_profiles" at (part_validate_index * 20 + 16) result stores into "profile_inverse_mass"
+        when local entity check value "profile_stiffness" less than or equal to 0 then
+            when local entity result returns (-3)
+        end condition
+        when local entity check value "profile_yield" less than or equal to 0 then
+            when local entity result returns (-3)
+        end condition
+        when local entity check value "profile_break" less than "profile_yield" then
+            when local entity result returns (-3)
+        end condition
+        when local entity check value "profile_damage_rate" less than 0 then
+            when local entity result returns (-3)
+        end condition
+        when local entity check value "profile_inverse_mass" less than or equal to 0 then
+            when local entity result returns (-3)
+        end condition
+        when local entity change storage "part_validate_index" value (part_validate_index + 1)
+    end repetition
+
+    when local entity create storage "part_index" kind number value (0)
+    when local entity repeat action "generate_part_attachment_beams" during value "part_index" less than part_count
+        when local entity readf32 "part_centers" at (part_index * 12) result stores into "part_x"
+        when local entity readf32 "part_centers" at (part_index * 12 + 4) result stores into "part_y"
+        when local entity readf32 "part_centers" at (part_index * 12 + 8) result stores into "part_z"
+        when local entity readf32 "part_profiles" at (part_index * 20) result stores into "profile_stiffness"
+        when local entity readf32 "part_profiles" at (part_index * 20 + 4) result stores into "profile_yield"
+        when local entity readf32 "part_profiles" at (part_index * 20 + 8) result stores into "profile_break"
+        when local entity readf32 "part_profiles" at (part_index * 20 + 12) result stores into "profile_damage_rate"
+        when local entity readf32 "part_profiles" at (part_index * 20 + 16) result stores into "profile_inverse_mass"
+        when local entity create storage "nearest_node_index" kind number value (0)
+        when local entity create storage "nearest_distance_squared" kind decimal value (1000000000000)
+        when local entity create storage "search_part_node_index" kind number value (0)
+        when local entity repeat action "find_nearest_chassis_anchor" during value "search_part_node_index" less than base_node_count
+            when local entity readf32 "nodes" at (search_part_node_index * 16) result stores into "anchor_x"
+            when local entity readf32 "nodes" at (search_part_node_index * 16 + 4) result stores into "anchor_y"
+            when local entity readf32 "nodes" at (search_part_node_index * 16 + 8) result stores into "anchor_z"
+            when local entity start action "calculate" active math result stores ((part_x - anchor_x) * (part_x - anchor_x) + (part_y - anchor_y) * (part_y - anchor_y) + (part_z - anchor_z) * (part_z - anchor_z)) into "anchor_distance_squared"
+            when local entity check value "anchor_distance_squared" less than "nearest_distance_squared" then
+                when local entity change storage "nearest_distance_squared" value (anchor_distance_squared)
+                when local entity change storage "nearest_node_index" value (search_part_node_index)
+            end condition
+            when local entity change storage "search_part_node_index" value (search_part_node_index + 1)
+        end repetition
+
+        when local entity start function "dme_vec3_length" with values (part_x - anchor_x, part_y - anchor_y, part_z - anchor_z) result stores into "rest_length"
+        when local entity check value "rest_length" less than or equal to 0.0001 then
+            when local entity writef32 "nodes" at ((base_node_count + part_index) * 16 + 12) value (0)
+        end condition
+        when local entity writef32 "nodes" at ((base_node_count + part_index) * 16) value (part_x)
+        when local entity writef32 "nodes" at ((base_node_count + part_index) * 16 + 4) value (part_y)
+        when local entity writef32 "nodes" at ((base_node_count + part_index) * 16 + 8) value (part_z)
+        when local entity writef32 "nodes" at ((base_node_count + part_index) * 16 + 12) value (profile_inverse_mass)
+
+        when local entity writeu32 "beams" at ((base_beam_count + part_index) * 40) value (nearest_node_index)
+        when local entity writeu32 "beams" at ((base_beam_count + part_index) * 40 + 4) value (base_node_count + part_index)
+        when local entity writef32 "beams" at ((base_beam_count + part_index) * 40 + 8) value (rest_length)
+        when local entity writef32 "beams" at ((base_beam_count + part_index) * 40 + 12) value (profile_stiffness)
+        when local entity writef32 "beams" at ((base_beam_count + part_index) * 40 + 16) value (profile_yield)
+        when local entity writef32 "beams" at ((base_beam_count + part_index) * 40 + 20) value (profile_break)
+        when local entity writef32 "beams" at ((base_beam_count + part_index) * 40 + 24) value (profile_damage_rate)
+        when local entity writef32 "beams" at ((base_beam_count + part_index) * 40 + 28) value (0)
+        when local entity writeu32 "beams" at ((base_beam_count + part_index) * 40 + 32) value (0)
+        when local entity writef32 "beams" at ((base_beam_count + part_index) * 40 + 36) value (0)
+        when local entity change storage "part_index" value (part_index + 1)
+    end repetition
+    when local entity writeu32 "summary" at (0) value (base_node_count + part_count)
+    when local entity writeu32 "summary" at (4) value (base_beam_count + part_count)
+    when local entity result returns (part_count)
+end function
+
 when local entity export function "dme_solve_suspension_f32" inputs ("nodes": bufferval, "velocities": bufferval, "node_count": number, "beams": bufferval, "beam_count": number, "delta_seconds": decimal) returns number
     when local entity countbuf "nodes" result stores into "node_bytes"
     when local entity countbuf "velocities" result stores into "velocity_bytes"
