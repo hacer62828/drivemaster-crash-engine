@@ -92,3 +92,14 @@
 ## Exit criteria
 
 A phase is complete only when code exists, relevant tests pass and behavior is verified in the target runtime. Design documents, ABI declarations and pseudocode do not count as a working physics engine. Phase 0 now includes a tested experimental shared-library solver with a one-step world function, but the complete production ABI, vehicle solver and Godot integration are not complete.
+
+
+## Remaining production physics work
+
+- [ ] Replace generic chassis lattice with topology-aware structural inference and region-specific beam material profiles.
+- [ ] Infer suspension geometry from wheel, control-arm and strut meshes where available.
+- [ ] Add robust panel-region mapping, local crumple zones and non-uniform deformation weighting.
+- [ ] Add real detachable assembly collision filtering, angular momentum transfer and stable debris lifecycle.
+- [ ] Add a custom deforming collision representation rather than only resizing the rigid-body chassis proxy.
+- [ ] Validate across multiple unrelated vehicle models and benchmark on desktop, Android and Quest hardware.
+- [ ] Complete Windows x86-64 and Android arm64 native builds and Godot runtime tests.
