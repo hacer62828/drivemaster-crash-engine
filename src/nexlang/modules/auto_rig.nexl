@@ -56,10 +56,10 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
     when local entity check value "vertex_bytes" less than (vertex_count * 12) then
         when local entity result returns (-2)
     end condition
-    when local entity check value "node_bytes" less than 784 then
+    when local entity check value "node_bytes" less than 1072 then
         when local entity result returns (-2)
     end condition
-    when local entity check value "beam_bytes" less than 5280 then
+    when local entity check value "beam_bytes" less than 7600 then
         when local entity result returns (-2)
     end condition
     when local entity check value "map_bytes" less than (vertex_count * 32) then
@@ -116,7 +116,7 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
     end condition
 
     when local entity create storage "station" kind number value (0)
-    when local entity repeat action "create_longitudinal_stations" during value "station" less than 5
+    when local entity repeat action "create_longitudinal_stations" during value "station" less than 7
         when local entity create storage "lateral" kind number value (0)
         when local entity repeat action "create_lateral_nodes" during value "lateral" less than 3
             when local entity create storage "vertical" kind number value (0)
@@ -124,7 +124,7 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
                 when local entity start action "calculate" active math result stores (station * 9 + lateral * 3 + vertical) into "node_index"
                 when local entity start action "calculate" active math result stores (min_x + width * lateral / 2) into "node_x"
                 when local entity start action "calculate" active math result stores (min_y + height * vertical / 2) into "node_y"
-                when local entity start action "calculate" active math result stores (min_z + length * station / 4) into "node_z"
+                when local entity start action "calculate" active math result stores (min_z + length * station / 6) into "node_z"
                 when local entity writef32 "nodes" at (node_index * 16) value (node_x)
                 when local entity writef32 "nodes" at (node_index * 16 + 4) value (node_y)
                 when local entity writef32 "nodes" at (node_index * 16 + 8) value (node_z)
@@ -136,32 +136,32 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
         when local entity change storage "station" value (station + 1)
     end repetition
 
-    when local entity writef32 "nodes" at (45 * 16) value (min_x + width * 0.08)
-    when local entity writef32 "nodes" at (45 * 16 + 4) value (min_y + height * 0.12)
-    when local entity writef32 "nodes" at (45 * 16 + 8) value (min_z + length * 0.14)
-    when local entity writef32 "nodes" at (45 * 16 + 12) value (1)
-    when local entity writef32 "nodes" at (46 * 16) value (max_x - width * 0.08)
-    when local entity writef32 "nodes" at (46 * 16 + 4) value (min_y + height * 0.12)
-    when local entity writef32 "nodes" at (46 * 16 + 8) value (min_z + length * 0.14)
-    when local entity writef32 "nodes" at (46 * 16 + 12) value (1)
-    when local entity writef32 "nodes" at (47 * 16) value (min_x + width * 0.08)
-    when local entity writef32 "nodes" at (47 * 16 + 4) value (min_y + height * 0.12)
-    when local entity writef32 "nodes" at (47 * 16 + 8) value (max_z - length * 0.14)
-    when local entity writef32 "nodes" at (47 * 16 + 12) value (1)
-    when local entity writef32 "nodes" at (48 * 16) value (max_x - width * 0.08)
-    when local entity writef32 "nodes" at (48 * 16 + 4) value (min_y + height * 0.12)
-    when local entity writef32 "nodes" at (48 * 16 + 8) value (max_z - length * 0.14)
-    when local entity writef32 "nodes" at (48 * 16 + 12) value (1)
+    when local entity writef32 "nodes" at (63 * 16) value (min_x + width * 0.08)
+    when local entity writef32 "nodes" at (63 * 16 + 4) value (min_y + height * 0.12)
+    when local entity writef32 "nodes" at (63 * 16 + 8) value (min_z + length * 0.14)
+    when local entity writef32 "nodes" at (63 * 16 + 12) value (1)
+    when local entity writef32 "nodes" at (64 * 16) value (max_x - width * 0.08)
+    when local entity writef32 "nodes" at (64 * 16 + 4) value (min_y + height * 0.12)
+    when local entity writef32 "nodes" at (64 * 16 + 8) value (min_z + length * 0.14)
+    when local entity writef32 "nodes" at (64 * 16 + 12) value (1)
+    when local entity writef32 "nodes" at (65 * 16) value (min_x + width * 0.08)
+    when local entity writef32 "nodes" at (65 * 16 + 4) value (min_y + height * 0.12)
+    when local entity writef32 "nodes" at (65 * 16 + 8) value (max_z - length * 0.14)
+    when local entity writef32 "nodes" at (65 * 16 + 12) value (1)
+    when local entity writef32 "nodes" at (66 * 16) value (max_x - width * 0.08)
+    when local entity writef32 "nodes" at (66 * 16 + 4) value (min_y + height * 0.12)
+    when local entity writef32 "nodes" at (66 * 16 + 8) value (max_z - length * 0.14)
+    when local entity writef32 "nodes" at (66 * 16 + 12) value (1)
 
     when local entity change storage "station" value (0)
     when local entity create storage "beam_index" kind number value (0)
-    when local entity repeat action "build_beam_stations" during value "station" less than 5
+    when local entity repeat action "build_beam_stations" during value "station" less than 7
         when local entity create storage "lateral" kind number value (0)
         when local entity repeat action "build_beam_rows" during value "lateral" less than 3
             when local entity create storage "vertical" kind number value (0)
             when local entity repeat action "build_beam_columns" during value "vertical" less than 3
                 when local entity start action "calculate" active math result stores (station * 9 + lateral * 3 + vertical) into "node_index"
-                when local entity check value "station" less than 4 then
+                when local entity check value "station" less than 6 then
                     when local entity start function "dme_auto_add_beam" with values (nodes, beams, beam_index, node_index, node_index + 9, 0.42) result stores into "beam_index"
                 end condition
                 when local entity check value "lateral" less than 2 then
@@ -170,7 +170,7 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
                 when local entity check value "vertical" less than 2 then
                     when local entity start function "dme_auto_add_beam" with values (nodes, beams, beam_index, node_index, node_index + 1, 0.76) result stores into "beam_index"
                 end condition
-                when local entity check value "station" less than 4 then
+                when local entity check value "station" less than 6 then
                     when local entity check value "lateral" less than 2 then
                         when local entity check value "vertical" less than 2 then
                             when local entity start function "dme_auto_add_beam" with values (nodes, beams, beam_index, node_index, node_index + 13, 0.62) result stores into "beam_index"
@@ -185,10 +185,10 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
         when local entity change storage "station" value (station + 1)
     end repetition
 
-    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 1, 45, 180, 24, 0.32, 6500) result stores into "beam_index"
-    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 7, 46, 180, 24, 0.32, 6500) result stores into "beam_index"
-    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 37, 47, 180, 24, 0.32, 6500) result stores into "beam_index"
-    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 43, 48, 180, 24, 0.32, 6500) result stores into "beam_index"
+    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 1, 63, 180, 24, 0.32, 6500) result stores into "beam_index"
+    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 7, 64, 180, 24, 0.32, 6500) result stores into "beam_index"
+    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 55, 65, 180, 24, 0.32, 6500) result stores into "beam_index"
+    when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 61, 66, 180, 24, 0.32, 6500) result stores into "beam_index"
 
     when local entity create storage "map_vertex_index" kind number value (0)
     when local entity repeat action "map_mesh_vertices" during value "map_vertex_index" less than vertex_count
@@ -204,7 +204,7 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
         when local entity create storage "best2_index" kind number value (0)
         when local entity create storage "best3_index" kind number value (0)
         when local entity create storage "search_node_index" kind number value (0)
-        when local entity repeat action "find_nearest_structure_nodes" during value "search_node_index" less than 49
+        when local entity repeat action "find_nearest_structure_nodes" during value "search_node_index" less than 67
             when local entity readf32 "nodes" at (search_node_index * 16) result stores into "candidate_x"
             when local entity readf32 "nodes" at (search_node_index * 16 + 4) result stores into "candidate_y"
             when local entity readf32 "nodes" at (search_node_index * 16 + 8) result stores into "candidate_z"
@@ -268,7 +268,7 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
         when local entity change storage "map_vertex_index" value (map_vertex_index + 1)
     end repetition
 
-    when local entity writeu32 "summary" at (0) value (49)
+    when local entity writeu32 "summary" at (0) value (67)
     when local entity writeu32 "summary" at (4) value (beam_index)
     when local entity result returns (0)
 end function
