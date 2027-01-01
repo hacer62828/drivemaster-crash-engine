@@ -296,6 +296,9 @@ when local entity export function "dme_apply_contact" inputs ("nodes": bufferval
     when local entity start action "calculate" active math result stores (relative_x - normal_x * normal_speed) into "tangent_x"
     when local entity start action "calculate" active math result stores (relative_y - normal_y * normal_speed) into "tangent_y"
     when local entity start action "calculate" active math result stores (relative_z - normal_z * normal_speed) into "tangent_z"
+    when local entity create storage "tangent_direction_x" kind decimal value (0)
+    when local entity create storage "tangent_direction_y" kind decimal value (0)
+    when local entity create storage "tangent_direction_z" kind decimal value (0)
     when local entity start function "dme_vec3_length" with values (tangent_x, tangent_y, tangent_z) result stores into "tangent_speed"
     when local entity create storage "friction_impulse" kind decimal value (0)
     when local entity check value "effective_inverse_mass_sum" greater than 0.000001 then
