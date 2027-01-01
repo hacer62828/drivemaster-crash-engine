@@ -57,6 +57,33 @@ end function
 !! Apply automatic structural material zones. These are geometry-derived
 !! defaults, not a claim that the source mesh reveals real metallurgy.
 when local entity create function "dme_auto_apply_material_profiles" inputs ("nodes": bufferval, "beams": bufferval, "beam_count": number, "minimum_y": decimal, "height": decimal, "minimum_z": decimal, "length": decimal) returns number
+    !! Distribute structural node mass by broad inferred regions. The upper
+    !! shell is lighter; the lower floor/rail structure is heavier; end zones
+    !! are lighter so they can absorb more deformation.
+    when local entity create storage "mass_node_index" kind number value (0)
+    when local entity repeat action "assign_geometry_node_mass" during value "mass_node_index" less than 63
+        when local entity readf32 "nodes" at (mass_node_index * 16 + 4) result stores into "mass_node_y"
+        when local entity readf32 "nodes" at (mass_node_index * 16 + 8) result stores into "mass_node_z"
+        when local entity start action "calculate" active math result stores ((mass_node_y - minimum_y) / height) into "mass_normalized_height"
+        when local entity start action "calculate" active math result stores ((mass_node_z - minimum_z) / length) into "mass_normalized_length"
+        when local entity writef32 "nodes" at (mass_node_index * 16 + 12) value (1.0)
+        when local entity check value "mass_normalized_height" less than 0.25 then
+            when local entity writef32 "nodes" at (mass_node_index * 16 + 12) value (0.72)
+        otherwise
+            when local entity check value "mass_normalized_height" greater than 0.68 then
+                when local entity writef32 "nodes" at (mass_node_index * 16 + 12) value (1.38)
+            end condition
+        end condition
+        when local entity check value "mass_normalized_length" less than 0.18 then
+            when local entity writef32 "nodes" at (mass_node_index * 16 + 12) value (1.22)
+        otherwise
+            when local entity check value "mass_normalized_length" greater than 0.82 then
+                when local entity writef32 "nodes" at (mass_node_index * 16 + 12) value (1.22)
+            end condition
+        end condition
+        when local entity change storage "mass_node_index" value (mass_node_index + 1)
+    end repetition
+
     when local entity create storage "material_beam_index" kind number value (0)
     when local entity repeat action "assign_geometry_material_zones" during value "material_beam_index" less than beam_count
         when local entity readu32 "beams" at (material_beam_index * 40 + 32) result stores into "material_beam_kind"
