@@ -19,12 +19,13 @@ Implemented exports:
 | dme_kernel_abi_version | Experimental kernel ABI version |
 | dme_kernel_version | Kernel implementation version |
 | dme_beam_solve_f32 | Single beam math entry point |
-| dme_auto_rig_f32 | Generate a generic structure and vertex influence map from xyz vertices |
+| dme_auto_rig_f32 | Generate a generic 67-node chassis/hub structure and vertex influence map from xyz vertices |
+| dme_attach_parts_f32 | Append one structural node and material-scaled breakable beam per classified mesh part |
 | dme_solve_beam_batch | Preflight and run bounded iterative beam constraints |
 | dme_apply_contact | Apply one localized contact impulse |
 | dme_step_world_f32 | Contact, gravity/integration and beam pass in one call |
 
-The exported functions use fixed-width scalar values and a borrowed nexlang_buffer span (pointer + byte length). The host owns all buffers and keeps them alive through the call. Typed reads/writes check byte ranges. Runtime faults are caught at native export boundaries and return the documented generic error sentinel rather than exiting the host process.
+The exported functions use fixed-width scalar values and a borrowed nexlang_buffer span (pointer + byte length). The host owns all buffers and keeps them alive through the call. Typed reads/writes check byte ranges. Runtime faults are caught at native export boundaries and return the documented generic error sentinel rather than exiting the host process. The DriveMaster branch provides a thin Godot 4.3 GDExtension wrapper for the same ABI.
 
 ## Packed records
 
@@ -46,16 +47,17 @@ dme_auto_rig_f32 accepts a flat xyz float32 vertex buffer and generates:
 - four nearest-node weights per render vertex, normalized from inverse squared distance;
 - a compact summary containing generated node and beam counts.
 
-This is a geometry-derived baseline with no per-vehicle .nexl script. It does not infer a true chassis skeleton, suspension geometry, wheel hubs, glass/panel materials or separate detachable body parts. It should be considered an initial generic rig, not BeamNG-equivalent simulation.
+This is a geometry-derived baseline with no per-vehicle .nexl script. It is not a topology-derived chassis reconstruction. Wheel hubs and spring-damper links are placed heuristically from the model bounds. A second export, dme_attach_parts_f32, accepts a center and five-value material profile for each classified component and appends a dedicated node/beam pair; the beam can accumulate damage and break independently.
 
 The importer prototype canonicalizes mesh positions using bounding-box dimensions: longest axis is length, shortest is height, the remaining axis is width. It maps calculated displacements back into each original mesh coordinate system.
 
 ## Current limitations
 
 - The lattice is generic and may not align with real frame rails or rigid subassemblies.
-- Wheels, suspension, steering, drivetrain, panels, glass and detachable parts are not modeled yet.
-- Damping, constraint velocity correction, fixed-step accumulation/catch-up, contact-ID deduplication, event/snapshot buffers and multi-vehicle world lifecycle remain unfinished.
-- There is no compiled Godot GDExtension or live DriveMaster runtime call yet.
+- The suspension links are spring-damper constraints, not a complete suspension kinematic model. There is no independent tire friction/rotation, drivetrain, steering rack or tire-ground contact solver yet.
+- The lattice is not yet aligned to actual chassis rails or panel topology; profiles are inferred defaults rather than vehicle-specific engineering data.
+- Contact-ID deduplication, snapshot/event buffers and multi-vehicle world lifecycle remain unfinished.
+- A thin Linux x86-64 Godot GDExtension adapter and per-vehicle GDScript component are present in the DriveMaster feature branch; the integration still needs real-game collision validation.
 - Linux x86-64 is the only native shared-library target verified in CI. Windows and Android require their own C compiler/NDK and GDExtension build tests.
 - No claim of matching BeamNG's quality or performance is made.
 
