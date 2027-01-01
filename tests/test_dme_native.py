@@ -406,6 +406,52 @@ def main() -> int:
     assert close(reconciled[2], -18.0)
     assert reconciled[3:] == (0.0, 0.0, 0.0)
 
+    # Fitting real imported wheel centers must move the four hubs and
+    # recompute suspension and anti-roll rest lengths in NexLang.
+    lib.dme_fit_wheel_hubs_f32.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+        ctypes.POINTER(NexLangBuffer),
+    ]
+    lib.dme_fit_wheel_hubs_f32.restype = ctypes.c_int64
+    wheel_nodes = ctypes.create_string_buffer(67 * 16)
+    wheel_beams = ctypes.create_string_buffer(192 * 40)
+    wheel_centers = ctypes.create_string_buffer(48)
+    sample_vertices = ctypes.create_string_buffer(8 * 12)
+    struct.pack_into("<24f", sample_vertices, 0,
+                     -2.0, -0.5, -1.0, 2.0, -0.5, -1.0,
+                     -2.0, 0.5, -1.0, 2.0, 0.5, -1.0,
+                     -2.0, -0.5, 1.0, 2.0, -0.5, 1.0,
+                     -2.0, 0.5, 1.0, 2.0, 0.5, 1.0)
+    wheel_rig_summary = ctypes.create_string_buffer(8)
+    wheel_map = ctypes.create_string_buffer(8 * 32)
+    assert lib.dme_auto_rig_f32(
+        ctypes.byref(span(sample_vertices)), 8,
+        ctypes.byref(span(wheel_nodes)), ctypes.byref(span(wheel_beams)),
+        ctypes.byref(span(wheel_map)), ctypes.byref(span(wheel_rig_summary)),
+    ) == 0
+    struct.pack_into("<12f", wheel_centers, 0,
+                     -1.0, -0.4, 1.5, 1.0, -0.4, 1.5,
+                     -1.0, -0.4, -1.5, 1.0, -0.4, -1.5)
+    assert lib.dme_fit_wheel_hubs_f32(
+        ctypes.byref(span(wheel_nodes)), ctypes.byref(span(wheel_beams)),
+        ctypes.byref(span(wheel_centers)),
+    ) == 4
+    fitted_nodes = struct.unpack_from("<268f", wheel_nodes.raw)
+    assert close(fitted_nodes[63 * 4], -1.0)
+    assert close(fitted_nodes[63 * 4 + 2], 1.5)
+    suspension_lengths = []
+    antiroll_lengths = []
+    for beam_index in range(192):
+        offset = beam_index * 40
+        beam_kind = struct.unpack_from("<I", wheel_beams.raw, offset + 32)[0]
+        rest_length = struct.unpack_from("<f", wheel_beams.raw, offset + 8)[0]
+        if beam_kind == 2:
+            suspension_lengths.append(rest_length)
+        elif beam_kind == 3:
+            antiroll_lengths.append(rest_length)
+    assert len(suspension_lengths) == 4 and all(value > 0.1 for value in suspension_lengths)
+    assert len(antiroll_lengths) == 2 and all(value > 0.1 for value in antiroll_lengths)
+
     print("NexLang engine ABI exports: passed")
     print("Localized contact impulse: passed")
     print("Coulomb-limited tangential friction: passed")
