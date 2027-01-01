@@ -406,6 +406,18 @@ def main() -> int:
     assert close(reconciled[2], -18.0)
     assert reconciled[3:] == (0.0, 0.0, 0.0)
 
+    # Automatic structural zones should produce softer front/rear crumple
+    # beams and a distinct lighter upper-structure profile.
+    generated_stiffness = [
+        struct.unpack_from("<f", wheel_beams.raw, beam_index * 40 + 12)[0]
+        for beam_index in range(192)
+        if struct.unpack_from("<I", wheel_beams.raw, beam_index * 40 + 32)[0] == 0
+    ]
+    assert generated_stiffness, "automatic rig did not create structural beams"
+    assert any(close(value, 0.48) for value in generated_stiffness), generated_stiffness
+    assert any(close(value, 0.56) for value in generated_stiffness), generated_stiffness
+    assert any(close(value, 0.74) for value in generated_stiffness), generated_stiffness
+
     # Fitting real imported wheel centers must move the four hubs and
     # recompute suspension and anti-roll rest lengths in NexLang.
     lib.dme_fit_wheel_hubs_f32.argtypes = [
