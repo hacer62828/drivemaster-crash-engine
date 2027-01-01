@@ -40,6 +40,20 @@ when local entity create function "dme_auto_add_suspension" inputs ("nodes": buf
     when local entity result returns (beam_index + 1)
 end function
 
+when local entity create function "dme_auto_add_antiroll" inputs ("beams": bufferval, "beam_index": number, "left_hub": number, "right_hub": number, "spring_rate": decimal, "damping": decimal, "maximum_force": decimal) returns number
+    when local entity writeu32 "beams" at (beam_index * 40) value (left_hub)
+    when local entity writeu32 "beams" at (beam_index * 40 + 4) value (right_hub)
+    when local entity writef32 "beams" at (beam_index * 40 + 8) value (1)
+    when local entity writef32 "beams" at (beam_index * 40 + 12) value (spring_rate)
+    when local entity writef32 "beams" at (beam_index * 40 + 16) value (0.25)
+    when local entity writef32 "beams" at (beam_index * 40 + 20) value (maximum_force)
+    when local entity writef32 "beams" at (beam_index * 40 + 24) value (damping)
+    when local entity writef32 "beams" at (beam_index * 40 + 28) value (0)
+    when local entity writeu32 "beams" at (beam_index * 40 + 32) value (3)
+    when local entity writef32 "beams" at (beam_index * 40 + 36) value (0)
+    when local entity result returns (beam_index + 1)
+end function
+
 when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferval, "vertex_count": number, "nodes": bufferval, "beams": bufferval, "vertex_map": bufferval, "summary": bufferval) returns number
     when local entity countbuf "vertices" result stores into "vertex_bytes"
     when local entity countbuf "nodes" result stores into "node_bytes"
@@ -59,7 +73,7 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
     when local entity check value "node_bytes" less than 1072 then
         when local entity result returns (-2)
     end condition
-    when local entity check value "beam_bytes" less than 7600 then
+    when local entity check value "beam_bytes" less than 7680 then
         when local entity result returns (-2)
     end condition
     when local entity check value "map_bytes" less than (vertex_count * 32) then
@@ -189,6 +203,8 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
     when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 7, 64, 180, 24, 0.32, 6500) result stores into "beam_index"
     when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 55, 65, 180, 24, 0.32, 6500) result stores into "beam_index"
     when local entity start function "dme_auto_add_suspension" with values (nodes, beams, beam_index, 61, 66, 180, 24, 0.32, 6500) result stores into "beam_index"
+    when local entity start function "dme_auto_add_antiroll" with values (beams, beam_index, 63, 64, 950, 18, 3200) result stores into "beam_index"
+    when local entity start function "dme_auto_add_antiroll" with values (beams, beam_index, 65, 66, 950, 18, 3200) result stores into "beam_index"
 
     when local entity create storage "map_vertex_index" kind number value (0)
     when local entity repeat action "map_mesh_vertices" during value "map_vertex_index" less than vertex_count
