@@ -135,7 +135,105 @@ def main() -> int:
         1.0 / 60.0, 1,
     ) == -5
 
+    # Localized contact impulse is distributed only to nodes inside the radius.
+    lib.dme_apply_contact.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+        ctypes.c_int64, ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+    ]
+    lib.dme_apply_contact.restype = ctypes.c_int64
+    contact_nodes = (ctypes.c_float * 8)(
+        0.0, 0.0, 0.0, 1.0,
+        5.0, 0.0, 0.0, 1.0,
+    )
+    contact_velocities = (ctypes.c_float * 6)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    contact_record = (ctypes.c_float * 11)(
+        0.0, 0.0, 0.0,
+        1.0, 0.0, 0.0,
+        -10.0, 0.0, 0.0,
+        10.0, 2.0,
+    )
+    affected = lib.dme_apply_contact(
+        ctypes.byref(span(contact_nodes)),
+        ctypes.byref(span(contact_velocities)),
+        2,
+        ctypes.byref(span(contact_record)),
+        0,
+    )
+    assert affected == 1, affected
+    assert close(contact_velocities[0], 10.0)
+    assert close(contact_velocities[3], 0.0)
+
+    # Fixed-step world: contact impulse, gravity/integration, and beam pass.
+    world_nodes = ctypes.create_string_buffer(32)
+    struct.pack_into(
+        "<8f", world_nodes, 0,
+        0.0, 0.0, 0.0, 1.0,
+        2.0, 0.0, 0.0, 1.0,
+    )
+    world_velocities = ctypes.create_string_buffer(24)
+    world_beams = ctypes.create_string_buffer(40)
+    struct.pack_into("<II6fIf", world_beams, 0,
+                     0, 1, 2.0, 0.5, 0.1, 0.9, 1.5, 0.0, 0, 0.0)
+    world_contacts = ctypes.create_string_buffer(44)
+    struct.pack_into("<11f", world_contacts, 0,
+                     0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+                     -10.0, 0.0, 0.0, 10.0, 2.0)
+    lib.dme_step_world_f32.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+        ctypes.c_int64, ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.c_double, ctypes.c_int64,
+        ctypes.c_double, ctypes.c_double, ctypes.c_double,
+    ]
+    lib.dme_step_world_f32.restype = ctypes.c_int64
+    stepped = lib.dme_step_world_f32(
+        ctypes.byref(span(world_nodes)),
+        ctypes.byref(span(world_velocities)),
+        2,
+        ctypes.byref(span(world_beams)),
+        1,
+        ctypes.byref(span(world_contacts)),
+        1,
+        1.0 / 60.0,
+        4,
+        0.0, -9.81, 0.0,
+    )
+    assert stepped == 1, stepped
+    world_velocity_values = struct.unpack_from("<6f", world_velocities.raw)
+    assert world_velocity_values[0] > 0.0
+    assert world_velocity_values[1] < 0.0
+
+    # Invalid beam references must be rejected before contact or integration
+    # changes the caller's node/velocity buffers.
+    invalid_nodes = ctypes.create_string_buffer(32)
+    struct.pack_into("<8f", invalid_nodes, 0,
+                     0.0, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 1.0)
+    invalid_velocity = ctypes.create_string_buffer(24)
+    invalid_beam = ctypes.create_string_buffer(40)
+    struct.pack_into("<II6fIf", invalid_beam, 0,
+                     0, 9, 2.0, 0.5, 0.1, 0.9, 1.5, 0.0, 0, 0.0)
+    before_nodes = bytes(invalid_nodes)
+    before_velocity = bytes(invalid_velocity)
+    invalid_result = lib.dme_step_world_f32(
+        ctypes.byref(span(invalid_nodes)),
+        ctypes.byref(span(invalid_velocity)),
+        2,
+        ctypes.byref(span(invalid_beam)),
+        1,
+        ctypes.byref(span(world_contacts)),
+        1,
+        1.0 / 60.0,
+        4,
+        0.0, -9.81, 0.0,
+    )
+    assert invalid_result == -2, invalid_result
+    assert bytes(invalid_nodes) == before_nodes
+    assert bytes(invalid_velocity) == before_velocity
+
     print("NexLang engine ABI exports: passed")
+    print("Localized contact impulse: passed")
+    print("Fixed-step contact/gravity/beam world: passed")
+    print("World preflight leaves invalid inputs unchanged: passed")
     print("f32 beam solver regression vector: passed")
     print("Automatic 45-node / 128-beam rig: passed")
     print("Four-node vertex deformation weights: passed")
