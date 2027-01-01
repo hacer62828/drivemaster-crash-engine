@@ -211,10 +211,10 @@ when local entity export function "dme_auto_rig_f32" inputs ("vertices": bufferv
     when local entity repeat action "create_geometry_fitted_stations" during value "station" less than 7
         when local entity start action "calculate" active math result stores (min_z + length * station / 6) into "station_target_z"
         when local entity start action "calculate" active math result stores (length / 6 * 0.55) into "station_band"
-        when local entity start action "calculate" active math result stores (1000000000) into "station_min_x"
-        when local entity start action "calculate" active math result stores (-1000000000) into "station_max_x"
-        when local entity start action "calculate" active math result stores (1000000000) into "station_min_y"
-        when local entity start action "calculate" active math result stores (-1000000000) into "station_max_y"
+        when local entity start action "calculate" active math result stores (1000000000.0) into "station_min_x"
+        when local entity start action "calculate" active math result stores (-1000000000.0) into "station_max_x"
+        when local entity start action "calculate" active math result stores (1000000000.0) into "station_min_y"
+        when local entity start action "calculate" active math result stores (-1000000000.0) into "station_max_y"
         when local entity create storage "station_vertex_count" kind number value (0)
         when local entity create storage "station_vertex_index" kind number value (0)
         when local entity repeat action "fit_station_cross_section_to_mesh" during value "station_vertex_index" less than vertex_count
