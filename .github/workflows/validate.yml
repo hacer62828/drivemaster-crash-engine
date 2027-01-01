@@ -2,7 +2,7 @@ name: Validate crash engine contracts
 
 on:
   push:
-    branches: [main]
+    branches: [main, nexlang-auto-deform]
   pull_request:
   workflow_dispatch:
 
