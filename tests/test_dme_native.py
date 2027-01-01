@@ -96,6 +96,62 @@ def main() -> int:
         assert all(weight >= 0.0 for weight in weights)
         assert close(sum(weights), 1.0, tol=2e-4), (vertex_index, weights)
 
+    # Generate independent part anchors and material-scaled attachment beams.
+    lib.dme_attach_parts_f32.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+        ctypes.c_int64, ctypes.POINTER(NexLangBuffer),
+    ]
+    lib.dme_attach_parts_f32.restype = ctypes.c_int64
+    extended_nodes = ctypes.create_string_buffer(70 * 16)
+    extended_beams = ctypes.create_string_buffer(193 * 40)
+    ctypes.memmove(extended_nodes, node_storage, 67 * 16)
+    ctypes.memmove(extended_beams, beam_storage, 190 * 40)
+    part_center_values = (ctypes.c_float * 9)(
+        0.9, 0.0, 0.0,      # door
+        0.0, 0.6, 0.0,      # glass
+        0.0, 0.0, -2.5,     # bumper
+    )
+    part_profile_values = (ctypes.c_float * 15)(
+        0.35, 0.12, 0.35, 8.0, 0.50,
+        0.20, 0.08, 0.22, 10.0, 0.85,
+        0.28, 0.10, 0.30, 7.0, 0.65,
+    )
+    part_summary = ctypes.create_string_buffer(8)
+    attached_parts = lib.dme_attach_parts_f32(
+        ctypes.byref(span(extended_nodes)), 67,
+        ctypes.byref(span(extended_beams)), 190,
+        ctypes.byref(span(part_center_values)),
+        ctypes.byref(span(part_profile_values)),
+        3,
+        ctypes.byref(span(part_summary)),
+    )
+    assert attached_parts == 3, attached_parts
+    expanded_node_count, expanded_beam_count = struct.unpack_from("<II", part_summary.raw)
+    assert expanded_node_count == 70, expanded_node_count
+    assert expanded_beam_count == 193, expanded_beam_count
+    for part_index in range(3):
+        node_a, node_b, rest = struct.unpack_from("<II f", extended_beams.raw, (190 + part_index) * 40)
+        assert node_a < 67, node_a
+        assert node_b == 67 + part_index, node_b
+        assert rest > 0.0001, rest
+        assert struct.unpack_from("<I", extended_beams.raw, (190 + part_index) * 40 + 32)[0] == 0
+        assert struct.unpack_from("<f", extended_beams.raw, (190 + part_index) * 40 + 20)[0] > 0
+
+    # A part anchor which is displaced beyond its profile's break strain
+    # should break its own attachment beam independently of the chassis.
+    part_nodes = (ctypes.c_float * 3).from_buffer(extended_nodes, 67 * 16)
+    part_nodes[0] += 1.0
+    broken_parts = lib.dme_solve_beam_batch(
+        ctypes.byref(span(extended_nodes)), 70,
+        ctypes.byref(span(extended_beams)), 193,
+        1.0 / 60.0, 1,
+    )
+    assert broken_parts == 193, broken_parts
+    first_attachment_state = struct.unpack_from("<I", extended_beams.raw, 190 * 40 + 32)[0]
+    assert first_attachment_state == 1, first_attachment_state
+
     # Run the iterative structural solver against the generated graph after
     # nudging a node; it must return the processed beam count and move state.
     class Node(ctypes.Structure):
