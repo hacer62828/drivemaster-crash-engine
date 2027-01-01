@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Native integration tests for the NexLang DriveMaster kernel."""
+from __future__ import annotations
+
+import ctypes
+import math
+import struct
+import sys
+from pathlib import Path
+
+
+class NexLangBuffer(ctypes.Structure):
+    _fields_ = [("data", ctypes.c_void_p), ("byte_length", ctypes.c_uint64)]
+
+
+def span(array: object, size: int | None = None) -> NexLangBuffer:
+    return NexLangBuffer(ctypes.cast(array, ctypes.c_void_p), size if size is not None else ctypes.sizeof(array))
+
+
+def close(a: float, b: float, *, tol: float = 1e-5) -> bool:
+    return math.isclose(a, b, rel_tol=tol, abs_tol=tol)
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test_dme_native.py /path/to/libdme_nexlang.so")
+
+    lib = ctypes.CDLL(str(Path(sys.argv[1]).resolve()))
+    lib.dme_kernel_abi_version.argtypes = []
+    lib.dme_kernel_abi_version.restype = ctypes.c_int64
+    lib.dme_kernel_version.argtypes = []
+    lib.dme_kernel_version.restype = ctypes.c_int64
+    assert lib.dme_kernel_abi_version() == 1
+    assert lib.dme_kernel_version() == 1
+
+    # f32 scalar beam-kernel parity vector.
+    lib.dme_beam_solve_f32.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer)
+    ]
+    lib.dme_beam_solve_f32.restype = ctypes.c_int64
+    source_values = [
+        0.0, 0.0, 0.0, 3.0, 4.0, 0.0, 4.0, 0.5,
+        1.0, 1.0, 0.1, 1.5, 0.016, 0.0, 0.35,
+    ]
+    source = (ctypes.c_float * len(source_values))(*source_values)
+    output = (ctypes.c_float * 6)(*([-1.0] * 6))
+    assert lib.dme_beam_solve_f32(ctypes.byref(span(source)), ctypes.byref(span(output))) == 0
+    expected = [0.25, 0.5, 0.15, -0.15, 0.0036, 0.0]
+    for index, value in enumerate(expected):
+        assert close(output[index], value, tol=2e-5), (index, output[index], value)
+
+    # Automatically derive a 45-node / 128-beam structure and four-node
+    # deformation weights for an imported cuboid mesh.
+    vertices_data = [
+        -1.0, -0.5, -2.0,  1.0, -0.5, -2.0,
+        -1.0,  0.5, -2.0,  1.0,  0.5, -2.0,
+        -1.0, -0.5,  2.0,  1.0, -0.5,  2.0,
+        -1.0,  0.5,  2.0,  1.0,  0.5,  2.0,
+    ]
+    vertices = (ctypes.c_float * len(vertices_data))(*vertices_data)
+    node_storage = ctypes.create_string_buffer(45 * 16)
+    beam_storage = ctypes.create_string_buffer(128 * 40)
+    map_storage = ctypes.create_string_buffer(8 * 32)
+    summary = ctypes.create_string_buffer(8)
+
+    lib.dme_auto_rig_f32.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+        ctypes.POINTER(NexLangBuffer), ctypes.POINTER(NexLangBuffer),
+    ]
+    lib.dme_auto_rig_f32.restype = ctypes.c_int64
+    status = lib.dme_auto_rig_f32(
+        ctypes.byref(span(vertices)),
+        8,
+        ctypes.byref(span(node_storage)),
+        ctypes.byref(span(beam_storage)),
+        ctypes.byref(span(map_storage)),
+        ctypes.byref(span(summary)),
+    )
+    assert status == 0, f"auto-rig returned {status}"
+
+    node_count, beam_count = struct.unpack_from("<II", summary.raw)
+    assert node_count == 45, node_count
+    assert beam_count == 128, beam_count
+
+    for beam_index in range(beam_count):
+        node_a, node_b, rest_length = struct.unpack_from("<II f", beam_storage.raw, beam_index * 40)
+        assert node_a < node_count and node_b < node_count
+        assert rest_length > 0.0001
+
+    for vertex_index in range(8):
+        offset = vertex_index * 32
+        ids = struct.unpack_from("<4I", map_storage.raw, offset)
+        weights = struct.unpack_from("<4f", map_storage.raw, offset + 16)
+        assert all(node_id < node_count for node_id in ids)
+        assert all(weight >= 0.0 for weight in weights)
+        assert close(sum(weights), 1.0, tol=2e-4), (vertex_index, weights)
+
+    # Run the iterative structural solver against the generated graph after
+    # nudging a node; it must return the processed beam count and move state.
+    class Node(ctypes.Structure):
+        _fields_ = [
+            ("x", ctypes.c_float), ("y", ctypes.c_float),
+            ("z", ctypes.c_float), ("inverse_mass", ctypes.c_float),
+        ]
+
+    nodes = (Node * node_count).from_buffer(node_storage)
+    beams_ptr = ctypes.cast(beam_storage, ctypes.c_void_p)
+    original_x = nodes[0].x
+    nodes[0].x += 0.2
+    lib.dme_solve_beam_batch.argtypes = [
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.POINTER(NexLangBuffer), ctypes.c_int64,
+        ctypes.c_double, ctypes.c_int64,
+    ]
+    lib.dme_solve_beam_batch.restype = ctypes.c_int64
+    solved = lib.dme_solve_beam_batch(
+        ctypes.byref(span(node_storage)),
+        node_count,
+        ctypes.byref(span(beam_storage)),
+        beam_count,
+        1.0 / 60.0,
+        4,
+    )
+    assert solved == beam_count, solved
+    assert abs(nodes[0].x - original_x) < 0.2, (original_x, nodes[0].x)
+
+    # Too-small spans must fail before any access or mutation.
+    short_nodes = ctypes.create_string_buffer(15)
+    full_beams = ctypes.create_string_buffer(40)
+    struct.pack_into("<II f", full_beams, 0, 0, 1, 1.0)
+    assert lib.dme_solve_beam_batch(
+        ctypes.byref(span(short_nodes)), 2,
+        ctypes.byref(span(full_beams)), 1,
+        1.0 / 60.0, 1,
+    ) == -5
+
+    print("NexLang engine ABI exports: passed")
+    print("f32 beam solver regression vector: passed")
+    print("Automatic 45-node / 128-beam rig: passed")
+    print("Four-node vertex deformation weights: passed")
+    print("Generated vehicle graph solver pass: passed")
+    print("Undersized buffer preflight: passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
